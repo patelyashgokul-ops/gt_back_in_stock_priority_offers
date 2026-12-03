@@ -158,13 +158,29 @@ class AllocationBucket(models.Model):
     def _eligible_waiters(self, limit=200):
         self._require_internal()
         self.ensure_one()
+        policies = self.env['gt.bis.policy'].search([
+            ('company_id', '=', self.company_id.id),
+            ('product_tmpl_id', '=', self.product_id.product_tmpl_id.id),
+            ('website_id.warehouse_id', '=', self.warehouse_id.id),
+            ('allow_waitlist', '=', True),
+        ])
+        valid = self.env['gt.bis.policy']
+        for policy in policies:
+            try:
+                policy._validate()
+            except ValidationError:
+                continue
+            valid |= policy
+        held_identities = self.env['gt.bis.offer'].search([
+            ('bucket_id', '=', self.id), ('allocation_held', '=', True),
+        ]).mapped('customer_identity_snapshot')
         candidates = self.env['gt.bis.waitlist'].search([
             ('bucket_id', '=', self.id), ('state', '=', 'waiting'),
             ('verified_at', '!=', False), ('customer_identity_key', '!=', False),
-            ('policy_id.active', '=', True), ('policy_id.allow_waitlist', '=', True),
-        ], order='registered_at, id')
-        # Filter before bounding: invalid/unverified identities cannot starve FIFO.
-        return candidates.filtered(lambda w: w._eligible_for_offer())[:limit]
+            ('policy_id', 'in', valid.ids), ('product_id.active', '=', True),
+            ('offer_ids', '=', False), ('customer_identity_key', 'not in', held_identities),
+        ], order='registered_at, id', limit=min(max(limit, 1), 200))
+        return candidates.filtered(lambda w: w._eligible_for_offer())
 
     def _event(self, kind, reason, offer=None, quantity=0, previous=False, new=False):
         self._require_internal()
@@ -245,6 +261,7 @@ class AllocationBucket(models.Model):
         offers = self.env['gt.bis.offer'].search([
             ('bucket_id', '=', self.id), ('state', 'in', ('active', 'claimed')),
             ('expires_at', '<=', now), ('allocation_held', '=', True),
+            ('expiry_blocked', '=', False),
         ], order='expires_at, id', limit=limit)
         return sum(bool(self._release_offer(o, now=now)) for o in offers)
 
