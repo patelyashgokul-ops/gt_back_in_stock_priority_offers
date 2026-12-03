@@ -21,6 +21,12 @@ class Website(models.Model):
     bis_payment_provider_id = fields.Many2one('payment.provider',
         groups='gt_back_in_stock_priority_offers.group_manager', check_company=True)
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        if any(v.get('bis_production_enabled') or v.get('bis_existing_enabled') for v in vals_list):
+            raise AccessError('New websites require explicit verified activation.')
+        return super().create(vals_list)
+
     def _bis_operational_check(self):
         self.ensure_one()
         site = self.sudo()

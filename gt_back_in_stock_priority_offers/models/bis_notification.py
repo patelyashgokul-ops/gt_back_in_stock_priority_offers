@@ -127,8 +127,8 @@ class Notification(models.Model):
         self.check_access('read')
         if any(n.company_id not in self.env.companies for n in self):
             raise AccessError('Company unavailable.')
-        self.env['gt.bis.stock.bucket']._assert_production_ready()
         for notification in self:
+            notification.website_id._bis_existing_ready()
             notification.sudo()._retry()
 
     def _retry(self):
@@ -198,7 +198,15 @@ class Notification(models.Model):
 
     @api.model
     def _cron_notifications(self):
-        self.env['gt.bis.stock.bucket']._assert_production_ready()
+        scheduler = self.env.ref('gt_back_in_stock_priority_offers.user_bis_scheduler')
+        if self.env.uid != scheduler.id:
+            raise AccessError('Restricted scheduler identity required.')
+        sites = self.env['website'].sudo().search([
+            ('company_id', 'in', self.env.companies.ids), ('bis_existing_enabled', '=', True)])
+        if not sites:
+            self.env['gt.bis.stock.bucket']._assert_production_ready()
+        for site in sites:
+            site._bis_existing_ready()
         self.sudo()._process()
 
 

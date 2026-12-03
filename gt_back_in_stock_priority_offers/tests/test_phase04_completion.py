@@ -122,6 +122,8 @@ class CompletionModels(BisCase, MockSmtplibCase):
         self.assertTrue(offer.allocation_held)
         self.assertTrue(self.site._bis_existing_ready())
         self.invalid(lambda: self.site.write({'bis_production_enabled': True}), AccessError)
+        self.invalid(lambda: self.env['website'].create(dict(name='Forged activation',
+            bis_production_enabled=True, bis_existing_enabled=True)), AccessError)
 
 
 @tagged('post_install', '-at_install', 'bis_completion')
