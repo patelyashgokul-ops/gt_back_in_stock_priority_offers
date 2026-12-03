@@ -151,12 +151,13 @@ class CompletionHttp(BrowserCleanupMixin, BisCase, HttpCase):
         self.partner.write(dict(name='Verified checkout customer', street='1 Test Road', city='Brussels',
             zip='1000', country_id=self.env.ref('base.be').id, phone='+3225550100'))
 
-    def full_purchase(self, authenticated=False, mobile=False):
+    def full_purchase(self, authenticated=False, mobile=False, address=True):
         if authenticated:
             self.portal.partner_id.email = self.partner.email
             self.partner = self.portal.partner_id
             self.authenticate(self.portal.login, self.portal.login)
-        self.customer_address()
+        if address:
+            self.customer_address()
         self.stock()
         offer = self.offer()
         with self.gate():
@@ -164,14 +165,15 @@ class CompletionHttp(BrowserCleanupMixin, BisCase, HttpCase):
             response = self.url_open('/priority-stock/offer/accept', data={'csrf_token': token})
             self.assertEqual(response.status_code, 200)
             order = offer.sale_order_id
-            self.assertTrue(order.carrier_id)
+            if address:
+                self.assertTrue(order.carrier_id)
             cookies = {c.name: c.value for c in self.opener.cookies}
             self.browser_size = '390x844' if mobile else '1280x900'
             # Hand the existing verified HTTP session to Chromium. HttpCase's
             # automatic authenticate() otherwise deletes that session before
             # installing the supplied cookies, destroying the cart and proof.
             self.session = None
-            self.start_tour('/shop/checkout', 'bis_priority_purchase', cookies=cookies)
+            self.start_tour('/shop/checkout', 'bis_priority_purchase' if address else 'bis_guest_address_purchase', cookies=cookies)
         self.assertEqual(order.state, 'sale')
         self.assertEqual(offer.state, 'purchased')
         self.assertTrue(offer.token_consumed_at)
@@ -186,6 +188,9 @@ class CompletionHttp(BrowserCleanupMixin, BisCase, HttpCase):
 
     def test_T274_mobile_full_checkout(self):
         self.full_purchase(mobile=True)
+
+    def test_guest_native_address_creation(self):
+        self.full_purchase(address=False)
 
     def test_T208_buy_now_protection(self):
         self.stock(); self.offer(allocated_qty=1)
