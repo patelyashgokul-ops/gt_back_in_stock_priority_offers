@@ -138,17 +138,15 @@ class Reconciliation(models.AbstractModel):
             ('company_id', 'in', self.env.companies.ids), ('sale_order_id', '!=', False),
             '|', ('allocation_held', '=', True), ('payment_exception', '!=', False)],
             order='last_payment_reconciled_at asc nulls first, id', limit=min(max(limit, 1), 50))
-        # All scopes before any individual order operation; deterministic order.
-        offers.bucket_id._lock()
-        for offer in offers:
-            offer._reconcile_purchase()
         holds = self.env['gt.bis.checkout.hold'].search([
             ('active', '=', True), ('company_id', 'in', self.env.companies.ids)],
             order='expires_at, id', limit=min(max(limit, 1), 50))
-        # Separate scheduler batches keep scope ordering clear.
-        if not offers:
-            holds.bucket_id._lock()
-            holds._release_resolved()
+        # Acquire the union first, including ordinary scopes, to prevent inversions
+        # and prevent an ongoing priority queue from starving ordinary cleanup.
+        (offers.bucket_id | holds.bucket_id)._lock()
+        for offer in offers:
+            offer._reconcile_purchase()
+        holds._release_resolved()
         return len(offers)
 
     @api.model

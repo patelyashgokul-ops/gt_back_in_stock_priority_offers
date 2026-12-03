@@ -41,6 +41,10 @@ class SaleOrder(models.Model):
                 raise AccessError('Protected checkout integration fields.')
             for order in self:
                 priority = order.sudo().gt_bis_offer_id
+                if order.sudo().gt_bis_hold_ids.filtered('active') and {
+                        'company_id', 'website_id', 'warehouse_id', 'partner_id', 'pricelist_id',
+                        'currency_id', 'fiscal_position_id', 'partner_invoice_id', 'partner_shipping_id'} & vals.keys():
+                    order._bis_assert_mutable()
                 if priority and {'company_id', 'website_id', 'warehouse_id', 'partner_id'} & vals.keys():
                     if any(vals[k] != order[k].id for k in {'company_id', 'website_id', 'warehouse_id', 'partner_id'} & vals.keys()):
                         raise AccessError('Priority customer and inventory scope are immutable.')

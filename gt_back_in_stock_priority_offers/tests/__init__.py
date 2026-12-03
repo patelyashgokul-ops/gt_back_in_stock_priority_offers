@@ -2,3 +2,4 @@ from . import test_foundation
 from . import test_allocation
 from . import test_customer_experience
 from . import test_website_http
+from . import test_priority_checkout

@@ -39,6 +39,10 @@ class SaleOrderLine(models.Model):
             if any(k.startswith('gt_bis_') for k in vals):
                 raise AccessError('Protected allocation line fields.')
             for line in self.sudo():
+                if line.order_id.gt_bis_hold_ids.filtered('active') and {
+                        'order_id', 'product_id', 'product_uom_id', 'product_uom_qty',
+                        'price_unit', 'discount', 'tax_ids'} & vals.keys():
+                    line.order_id._bis_assert_mutable()
                 if line.order_id.gt_bis_offer_id:
                     if {'order_id', 'product_id', 'product_uom_id', 'product_uom_qty', 'price_unit', 'discount',
                         'tax_ids', 'is_delivery', 'display_type'} & vals.keys():
@@ -50,6 +54,8 @@ class SaleOrderLine(models.Model):
         return result
 
     def unlink(self):
+        if not authorized(self):
+            self.sudo().order_id.filtered(lambda o: o.gt_bis_hold_ids.filtered('active'))._bis_assert_mutable()
         if not authorized(self) and self.sudo().filtered(lambda l: l.order_id.gt_bis_offer_id and not l.is_delivery):
             raise AccessError('The authorized allocation line cannot be removed.')
         return super().unlink()
