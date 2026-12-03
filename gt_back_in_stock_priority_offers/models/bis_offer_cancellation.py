@@ -41,4 +41,11 @@ class Offer(models.Model):
             self._check_manager_cancellation()
             if not self.bucket_id._release_offer(self, target='cancelled', reason=reason):
                 raise ValidationError(_('The offer could not be safely cancelled. Review its current obligations.'))
+            for notification in self.notification_ids.filtered(lambda n:
+                    n.notification_type in ('offer_invitation', 'expiry_reminder')
+                    and n.state in ('created', 'queued', 'failed', 'unknown')):
+                if notification.mail_id:
+                    notification.mail_id.sudo().write({'state':'cancel', 'body_html':''})
+                notification._service_write({'state':'cancelled'})
+                notification._sync_review_activity()
         return True

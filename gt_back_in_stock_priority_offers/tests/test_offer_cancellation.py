@@ -31,10 +31,14 @@ class ManagerCancellation(BisCase):
 
     def test_manager_cancel_reason_and_single_release(self):
         offer=self.offer()
+        notification=self.env['gt.bis.notification']._prepare('offer_invitation',offer=offer)
         self.cancel(offer)
         self.assertEqual(offer.state,'cancelled')
         self.assertEqual(offer.waitlist_id.state,'cancelled')
         self.assertFalse(offer.allocation_held)
+        self.assertFalse(offer.token_digest)
+        self.assertEqual(notification.state,'cancelled')
+        self.assertFalse(notification.mail_id.body_html)
         events=self.env['gt.bis.event'].search([('offer_id','=',offer.id),('event_type','=','manual_cancellation')])
         self.assertEqual(len(events),1)
         self.assertEqual(events.reason,'Customer requested an audited manager cancellation.')
