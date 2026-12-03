@@ -1,19 +1,22 @@
 """Actual inventory, native isolated payment and supported test-time rotation."""
 from datetime import timedelta
+import re
 from unittest.mock import patch
-from odoo import fields
+from odoo import fields, models
 from odoo.tests import HttpCase, tagged
+from odoo.addons.base.tests.common import MockSmtplibCase
 from .common import BisCase, BrowserCleanupMixin
 from .test_priority_checkout import PriorityCheckoutCase
 
 
 @tagged('post_install', '-at_install', 'bis_reporting', 'bis_sales_demo')
-class SalesDemonstration(BrowserCleanupMixin, BisCase, HttpCase):
+class SalesDemonstration(BrowserCleanupMixin, BisCase, HttpCase, MockSmtplibCase):
     payment = PriorityCheckoutCase.payment
     process = PriorityCheckoutCase.process
 
     def accept(self, offer):
-        offer._rotate_token()
+        if not offer.token_digest:
+            offer._rotate_token()
         order = self.env['gt.bis.checkout.service'].sudo()._accept(offer, self.site,
             offer.customer_identity_snapshot, offer.token_digest, offer.partner_id, {})
         return offer, order
@@ -36,16 +39,33 @@ class SalesDemonstration(BrowserCleanupMixin, BisCase, HttpCase):
             warehouse_id=cls.wa.id,product_id=cls.product.id))
         cls.site.domain = 'https://limited-edition.example.test'
         cls.site.name = 'Limited Edition Retail [DEMO]'
+        cls.site.bis_registration_enabled = True
         cls.provider = cls.env.ref('payment.payment_provider_demo')
         cls.provider.write({'is_live': False, 'active': True, 'company_id': cls.a.id})
         cls.method = cls.env.ref('payment_demo.payment_method_demo')
 
     def test_T365_complete_sales_demonstration(self):
+        with patch.object(type(self.bucket), '_assert_production_ready', return_value=None):
+            self._run_release_demo()
+
+    def _run_release_demo(self):
         waiters = self.env['gt.bis.waitlist']
         for letter in 'ABCDE':
             email = 'customer-%s@example.invalid' % letter.lower()
             partner = self.env['res.partner'].create(dict(name='Demo Customer '+letter, email=email))
-            waiters |= self.registration(email=email, customer_identity_key=email, partner_id=partner.id)
+            session = 'release-demo-'+letter
+            challenge, selector = self.env['gt.bis.identity.challenge']._issue(
+                self.site, self.product, email, 'waitlist_registration', session, consent=True)
+            mail = self.env['gt.bis.notification'].search([('challenge_id','=',challenge.id)],limit=1).mail_id
+            code = re.search(r'<strong[^>]*>([0-9]{8})</strong>', mail.body_html).group(1)
+            verified = self.env['gt.bis.identity.challenge']._verify(
+                selector, code, self.site, 'waitlist_registration', session)
+            self.assertEqual(verified, challenge)
+            waiter = self.env['gt.bis.website.service']._register_verified(verified, self.site)
+            self.assertEqual(self.env['gt.bis.website.service']._register_verified(verified, self.site), waiter)
+            # Same one-time binding used by the verified guest checkout controller.
+            models.Model.write(waiter, {'partner_id': partner.id})
+            waiters |= waiter
         self.assertEqual(self.bucket._availability()['free'], 0)
         self.assertEqual(len(self.bucket._eligible_waiters()), 5)
         receipt = self.env['stock.picking'].create({
@@ -64,14 +84,27 @@ class SalesDemonstration(BrowserCleanupMixin, BisCase, HttpCase):
         receipt.button_validate()
         self.assertEqual(receipt.state, 'done')
         self.assertEqual(self.bucket._availability()['free'], 2)
-        offers = self.bucket._allocate()
+        offers = self.bucket._allocate_notified()
         self.assertEqual(offers.waitlist_id, waiters[:2])
         self.assertEqual(waiters.mapped('state'), ['offered', 'offered', 'waiting', 'waiting', 'waiting'])
         self.assertEqual(self.bucket._availability()['allocatable'], 0)
         self.assertEqual(self.site._get_product_available_qty(self.product), 0)
+        invitations = self.env['gt.bis.notification'].search([
+            ('offer_id','in',offers.ids),('notification_type','=','offer_invitation')])
+        self.assertEqual(len(invitations), 2)
+        for invitation in invitations:
+            self.assertEqual(invitation.recipient, invitation.offer_id.customer_identity_snapshot)
+            self.assertIn('Limited Edition Sneakers', invitation.mail_id.body_html)
+            self.assertIn('/priority-stock/offer#', invitation.mail_id.body_html)
+            self.assertEqual(invitation.offer_id.expires_at-invitation.offer_id.issued_at, timedelta(hours=24))
+        with self.mock_smtplib_connection():
+            invitations.mail_id.send()
+        self.assertEqual(invitations.mapped('state'), ['sent', 'sent'])
         first, order = self.accept(offers[0])
         self.process(self.payment(order))
         self.assertEqual(first.state, 'purchased')
+        self.assertFalse(first.token_digest)
+        self.assertTrue(first.token_consumed_at)
         self.assertEqual(order.state, 'sale')
         self.assertEqual(order.order_line.move_ids.product_uom_qty, 1)
         with patch.object(fields.Datetime, 'now', return_value=offers[1].expires_at+timedelta(seconds=1)):
