@@ -14,3 +14,4 @@ from . import test_demo_data
 from . import test_exception_resolution
 from . import test_release
 from . import test_release_ui
+from . import test_offer_cancellation

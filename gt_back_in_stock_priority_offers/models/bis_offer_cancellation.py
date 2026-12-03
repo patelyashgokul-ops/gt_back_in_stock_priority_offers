@@ -20,7 +20,11 @@ class Offer(models.Model):
 
     def action_cancel_priority_offer(self):
         self.check_access('read')
-        self._check_manager_cancellation()
+        self.ensure_one()
+        if (not self.env.user.has_group('gt_back_in_stock_priority_offers.group_manager')
+                or self.company_id not in self.env.companies):
+            raise AccessError(_('An authorized priority manager in this company is required.'))
+        self.sudo()._check_manager_cancellation()
         return dict(type='ir.actions.act_window',name=_('Cancel Priority Offer'),
             res_model='gt.bis.offer.cancel',views=[(False,'form')],target='new',
             context={'default_offer_id':self.id})

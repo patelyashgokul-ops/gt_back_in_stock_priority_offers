@@ -5,6 +5,31 @@ from .common import BisCase, BrowserCleanupMixin
 
 @tagged('post_install', '-at_install', 'bis_release_ui')
 class ReleaseUi(BrowserCleanupMixin, BisCase, HttpCase):
+    def test_manager_cancellation_dialog(self):
+        self.env['stock.quant']._update_available_quantity(self.product,self.wa.lot_stock_id,1)
+        offer=self.offer()
+        action=self.env['ir.actions.act_window'].create(dict(name='Offer cancellation',
+            res_model='gt.bis.offer',res_id=offer.id,view_mode='form'))
+        self.browser_js('/odoo/action-%s'%action.id,"""
+            (async () => {
+                document.querySelector('button[name=action_cancel_priority_offer]').click();
+                for (let i=0;i<150 && !document.querySelector('.modal textarea');i++) await new Promise(r=>setTimeout(r,100));
+                const reason=document.querySelector('.modal textarea');
+                if (!reason) throw new Error('Cancellation dialog missing');
+                reason.value='Manager verified a non-financial customer cancellation.';
+                reason.dispatchEvent(new Event('input',{bubbles:true}));
+                reason.dispatchEvent(new Event('change',{bubbles:true}));
+                document.querySelector('.modal button[name=action_cancel_offer]').click();
+                const released=()=>!document.querySelector('.modal textarea') && document.querySelector('.o_field_widget[name=allocation_held] input')?.checked===false;
+                for (let i=0;i<150 && !released();i++) await new Promise(r=>setTimeout(r,100));
+                if (!released()) throw new Error('Audited cancellation did not complete');
+                console.log('test successful');
+            })();
+        """,ready="Boolean(document.querySelector('button[name=action_cancel_priority_offer]'))",login=self.manager.login,timeout=90)
+        self.env.invalidate_all()
+        self.assertEqual(offer.state,'cancelled')
+        self.assertFalse(offer.allocation_held)
+
     def test_release_backend_surfaces(self):
         registration = self.registration()
         self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, 1)
