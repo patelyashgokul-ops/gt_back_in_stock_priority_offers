@@ -435,3 +435,8 @@ class TestAllocation(BisCase):
         order.order_line.move_ids._action_assign()
         result = self.bucket._availability()
         self.assertEqual((result['free'], result['commitments'], result['holds'], result['allocatable']), (0, 0, 0, 0))
+
+    def test_order_link_scope(self):
+        offer = self.issued()
+        order = self.env['sale.order'].create(dict(partner_id=self.partner.id, company_id=self.a.id, warehouse_id=self.wa2.id, website_id=self.site.id))
+        self.invalid(lambda:offer._engine_write({'sale_order_id':order.id}))

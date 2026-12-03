@@ -122,6 +122,10 @@ class Offer(models.Model):
             if r.customer_identity_snapshot != w.customer_identity_key:
                 raise ValidationError('Immutable customer identity snapshot required.')
             line = r.sale_order_line_id
+            order = r.sale_order_id
+            if order and (order.company_id != r.company_id or order.warehouse_id != r.warehouse_id
+                          or order.website_id != r.website_id or order.partner_id != r.partner_id):
+                raise ValidationError('Linked order must match the offer customer and stock scope.')
             if r.sale_order_id.state == 'sale' and not line:
                 raise ValidationError('Confirmed offer orders require an explicit demand line link.')
             if line and (line.order_id != r.sale_order_id or line.product_id != r.product_id
