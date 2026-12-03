@@ -10,7 +10,7 @@ from psycopg2.errors import UniqueViolation
 from .common import BisCase
 
 
-@tagged('post_install', '-at_install')
+@tagged('post_install', '-at_install', 'bis_phase04')
 class PriorityCheckoutCase(BisCase):
     @classmethod
     def setUpClass(cls):
@@ -250,16 +250,23 @@ class PriorityCheckoutCase(BisCase):
         self.assertEqual(offer.state, 'purchased')
 
     def test_T228_late_conflicting_success(self):
+        self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, -9)
         offer, order = self.accept(); tx = self.payment(order)
+        partner = self.env['res.partner'].create(dict(name='Next customer', email='next@example.com'))
+        waiter = self.registration(email=partner.email, customer_identity_key=partner.email, partner_id=partner.id)
         with self.future(offer):
             self.process(tx, 'error')
             self.assertEqual(offer.state, 'expired')
+            next_offer = self.bucket._allocate()
+            self.assertEqual(next_offer.waitlist_id, waiter)
             self.process(tx, 'done')
         self.assertEqual(tx.state, 'done')
         self.assertEqual(offer.state, 'expired')
         self.assertEqual(order.state, 'cancel')
         self.assertFalse(offer.allocation_held)
         self.assertTrue(offer.payment_exception)
+        self.assertTrue(next_offer.allocation_held)
+        self.assertEqual(next_offer.state, 'active')
 
     def test_T229_unsupported(self):
         offer, order = self.accept()

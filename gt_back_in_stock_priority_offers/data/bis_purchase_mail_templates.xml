@@ -5,7 +5,7 @@
         <field name="subject">Your priority purchase is confirmed</field>
         <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
         <field name="email_to">{{ object.recipient }}</field><field name="auto_delete" eval="False"/>
-        <field name="body_html" type="html"><div>
+        <field name="body_html" type="html"><div t-if="object.offer_id and object.offer_id.state == 'purchased' and object.offer_id.sale_order_id">
             <h2 t-out="object.website_id.name"/>
             <p>Hello <t t-out="object.offer_id.partner_id.name"/>,</p>
             <p>Your priority purchase is complete.</p>

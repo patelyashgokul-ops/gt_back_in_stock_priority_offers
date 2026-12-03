@@ -7,7 +7,7 @@ from odoo.tests import HttpCase, tagged
 from .common import BisCase
 
 
-@tagged('post_install', '-at_install')
+@tagged('post_install', '-at_install', 'bis_phase04')
 class PriorityCheckoutHttp(BisCase, HttpCase):
     @classmethod
     def setUpClass(cls):

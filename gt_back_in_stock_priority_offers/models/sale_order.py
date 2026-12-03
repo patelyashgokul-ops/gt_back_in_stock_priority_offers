@@ -1,3 +1,5 @@
+import math
+
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 from odoo.http import request
@@ -69,6 +71,9 @@ class SaleOrder(models.Model):
                     order._bis_assert_mutable()
                 if vals.get('state') == 'sale' and order.website_id and order._bis_buckets():
                     raise AccessError('Use the validated confirmation action.')
+                if ('state' in vals and vals['state'] != order.state and order.state == 'sale'
+                        and order.website_id and order._bis_buckets()):
+                    raise AccessError('Use standard order cancellation so native demand is released atomically.')
         return super().write(vals)
 
     def unlink(self):
@@ -140,8 +145,11 @@ class SaleOrder(models.Model):
             if bucket.warehouse_id != order.warehouse_id or bucket.company_id != order.company_id:
                 continue
             available = bucket._availability()
-            qty = sum(l.product_uom_id._compute_quantity(l.product_uom_qty, bucket.product_id.uom_id, round=False)
-                      for l in order.order_line.filtered(lambda l: l.product_id == bucket.product_id))
+            quantities = [l.product_uom_id._compute_quantity(l.product_uom_qty, bucket.product_id.uom_id, round=False)
+                          for l in order.order_line.filtered(lambda l: l.product_id == bucket.product_id)]
+            if any(not math.isfinite(qty) or qty < 0 or not math.isclose(qty, round(qty), abs_tol=1e-8) for qty in quantities):
+                raise ValidationError('Protected stock requires non-negative complete units.')
+            qty = sum(quantities)
             own = offer.allocated_qty if offer and offer.bucket_id == bucket else sum(
                 order.gt_bis_hold_ids.filtered(lambda h: h.active and h.bucket_id == bucket).mapped('quantity'))
             if available['shortage'] or bucket.product_id.uom_id.compare(qty, available['allocatable'] + own) > 0:
@@ -218,6 +226,10 @@ class SaleOrder(models.Model):
             order.gt_bis_offer_id.bucket_id._event('purchase_cancelled',
                 'Standard order cancelled after purchase; purchase history and authorization remain consumed.', order.gt_bis_offer_id)
         return result
+
+    def _action_cancel(self):
+        protected = self.filtered(lambda o: o.website_id and o._bis_buckets())
+        return super(SaleOrder, internal(self.sudo()) if protected else self)._action_cancel()
 
     def _recompute_prices(self):
         protected = self.sudo().filtered('gt_bis_offer_id')
