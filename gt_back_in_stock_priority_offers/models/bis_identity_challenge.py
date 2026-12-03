@@ -18,7 +18,7 @@ class RateLimit(models.Model):
     window = fields.Integer(required=True)
     count = fields.Integer(default=0)
     expires_at = fields.Datetime(required=True, index=True)
-    _key_unique = models.Constraint('UNIQUE(key, window)', 'Counter already exists.')
+    _key_unique = models.Constraint('UNIQUE(key, "window")', 'Counter already exists.')
 
     @api.model
     def _take(self, website, category, identity, limit=5, seconds=900):
@@ -87,11 +87,11 @@ class Challenge(models.Model):
                 or offer.company_id != website.company_id or offer.product_id != product
                 or offer.customer_identity_snapshot != normalized):
             raise AccessError('Invalid verification scope.')
-        if not self.env['gt.bis.rate.limit']._take(website, 'email', normalized):
+        if not self.env['gt.bis.rate.limit']._take(website, 'global', 'all', 200):
             return self.browse(), None
         if not self.env['gt.bis.rate.limit']._take(website, 'session', session, 10):
             return self.browse(), None
-        if not self.env['gt.bis.rate.limit']._take(website, 'global', 'all', 200):
+        if not self.env['gt.bis.rate.limit']._take(website, 'email', normalized):
             return self.browse(), None
         now = fields.Datetime.now()
         sd = self._digest(session)
@@ -149,6 +149,17 @@ class Challenge(models.Model):
         if not self.env.su:
             raise AccessError('Internal service required.')
         now = fields.Datetime.now()
+        notifications = self.env['gt.bis.notification'].search([
+            ('queued_at', '<', now - timedelta(days=1)), ('mail_id', '!=', False)],
+            order='queued_at, id', limit=min(limit, 500))
+        for notification in notifications:
+            mail = notification.mail_id.sudo()
+            if mail.state == 'outgoing':
+                mail.write({'state': 'cancel'})
+                notification._service_write({'state': 'cancelled'})
+            # Native message records are unlinked with the outbound mail. No
+            # business/chatter link exists; status evidence stays in the outbox.
+            mail.unlink()
         # Challenges are temporary proof data; notification rows retain sanitized
         # business evidence. Deleting a proof cannot remove waitlist/audit history.
         for model, domain in [('gt.bis.identity.challenge', [('expires_at', '<', now - timedelta(days=1))]),

@@ -138,7 +138,7 @@ class Notification(models.Model):
         if not self.env.su:
             raise AccessError('Internal service required.')
         now = fields.Datetime.now()
-        for n in self.search([('state', '=', 'queued')], limit=min(limit, 200)):
+        for n in self.search([('state', '=', 'queued')], order='queued_at, id', limit=min(limit, 200)):
             mail = n.mail_id
             if mail and mail.state == 'sent':
                 n._record_result('sent')

@@ -57,7 +57,8 @@ class Offer(models.Model):
 
     public_reference = fields.Char(default=lambda s: secrets.token_urlsafe(24), copy=False,
                                    groups='base.group_system', index=True)
-    notification_status = fields.Selection(selection_add=[('queued', 'Queued'), ('unknown', 'Transmission unknown')])
+    notification_status = fields.Selection(selection_add=[('queued', 'Queued'), ('unknown', 'Transmission unknown')],
+        ondelete={'queued': 'set default', 'unknown': 'set default'})
     notification_ids = fields.One2many('gt.bis.notification', 'offer_id')
     token_valid = fields.Boolean(compute='_compute_token_valid')
     invitation_queued_at = fields.Datetime(compute='_compute_notification_info')
