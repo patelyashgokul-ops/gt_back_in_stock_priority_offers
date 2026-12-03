@@ -1,4 +1,13 @@
 <odoo>
+    <record id="sale_order_priority_search" model="ir.ui.view">
+        <field name="name">sale.order.priority.search</field><field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_sales_order_filter"/>
+        <field name="arch" type="xml"><xpath expr="//search" position="inside">
+            <filter name="gt_bis_priority" string="Priority Purchase Orders" domain="[('gt_bis_offer_id','!=',False)]"/>
+            <filter name="gt_bis_pending" string="Priority Payment Pending" domain="[('gt_bis_offer_id.state','=','payment_pending')]"/>
+            <filter name="gt_bis_exceptions" string="Priority Purchase Exceptions" domain="[('gt_bis_exception_status','!=',False)]"/>
+        </xpath></field>
+    </record>
     <record id="sale_order_priority" model="ir.ui.view">
         <field name="name">sale.order.priority.purchase</field><field name="model">sale.order</field>
         <field name="inherit_id" ref="sale.view_order_form"/>
