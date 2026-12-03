@@ -15,6 +15,9 @@ class SaleOrder(models.Model):
     gt_bis_waitlist_id = fields.Many2one(related='gt_bis_offer_id.waitlist_id', readonly=True)
     gt_bis_is_priority_order = fields.Boolean(compute='_compute_bis_priority')
     gt_bis_stock_bucket_id = fields.Many2one(related='gt_bis_offer_id.bucket_id', readonly=True)
+    gt_bis_expires_at = fields.Datetime(related='gt_bis_offer_id.expires_at', readonly=True)
+    gt_bis_purchased_at = fields.Datetime(related='gt_bis_offer_id.purchased_at', readonly=True)
+    gt_bis_allocated_qty = fields.Integer(related='gt_bis_offer_id.allocated_qty', readonly=True)
     gt_bis_checkout_started_at = fields.Datetime(copy=False, readonly=True)
     gt_bis_payment_pending_at = fields.Datetime(copy=False, readonly=True)
     gt_bis_exception_status = fields.Char(copy=False, readonly=True)
@@ -24,6 +27,20 @@ class SaleOrder(models.Model):
     def _compute_bis_priority(self):
         for order in self:
             order.gt_bis_is_priority_order = bool(order.gt_bis_offer_id)
+
+    def action_bis_offer(self):
+        self.ensure_one()
+        self.check_access('read')
+        self.gt_bis_offer_id.check_access('read')
+        return dict(type='ir.actions.act_window', res_model='gt.bis.offer',
+                    view_mode='form', res_id=self.gt_bis_offer_id.id, target='current')
+
+    def action_bis_waitlist(self):
+        self.ensure_one()
+        self.check_access('read')
+        self.gt_bis_waitlist_id.check_access('read')
+        return dict(type='ir.actions.act_window', res_model='gt.bis.waitlist',
+                    view_mode='form', res_id=self.gt_bis_waitlist_id.id, target='current')
 
     @api.model_create_multi
     def create(self, vals_list):

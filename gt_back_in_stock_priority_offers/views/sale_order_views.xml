@@ -2,11 +2,17 @@
     <record id="sale_order_priority" model="ir.ui.view">
         <field name="name">sale.order.priority.purchase</field><field name="model">sale.order</field>
         <field name="inherit_id" ref="sale.view_order_form"/>
-        <field name="arch" type="xml"><xpath expr="//notebook" position="inside">
+        <field name="arch" type="xml">
+        <xpath expr="//div[@name='button_box']" position="inside">
+            <button type="object" name="action_bis_offer" class="oe_stat_button" icon="fa-ticket" invisible="not gt_bis_offer_id" groups="gt_back_in_stock_priority_offers.group_operator"><span>Priority Offer</span></button>
+            <button type="object" name="action_bis_waitlist" class="oe_stat_button" icon="fa-list" invisible="not gt_bis_offer_id" groups="gt_back_in_stock_priority_offers.group_operator"><span>Waitlist Registration</span></button>
+        </xpath>
+        <xpath expr="//notebook" position="inside">
             <page string="Priority Purchase" invisible="not gt_bis_offer_id" groups="gt_back_in_stock_priority_offers.group_operator">
                 <group><field name="gt_bis_offer_id" readonly="1"/><field name="gt_bis_waitlist_id" readonly="1"/>
                     <field name="gt_bis_checkout_started_at"/><field name="gt_bis_payment_pending_at"/>
                     <field name="gt_bis_exception_status"/></group>
+                <group><field name="gt_bis_expires_at"/><field name="gt_bis_purchased_at"/><field name="gt_bis_allocated_qty"/></group>
             </page>
         </xpath></field>
     </record>
@@ -19,6 +25,7 @@
                 <field name="payment_started_at"/><field name="payment_obligation"/><field name="expiry_blocked"/>
                 <field name="payment_exception"/><field name="last_payment_reconciled_at"/>
                 <field name="failure_reason"/><field name="stock_shortage"/>
+                <field name="payment_transaction_ids" groups="account.group_account_manager" readonly="1"/>
             </group></xpath>
         </field>
     </record>

@@ -80,7 +80,14 @@ class CheckoutConcurrency(unittest.TestCase):
                                 return env['gt.bis.checkout.service']._accept(offer, offer.website_id,
                                     offer.customer_identity_snapshot, self.digest, offer.partner_id, {}).id
                             if operation == 'payment':
-                                offer.sale_order_id._bis_prepare_payment()
+                                self.create_payment(env, offer.sale_order_id)
+                                return True
+                            if operation == 'callback':
+                                bucket._lock()
+                                tx = env['payment.transaction'].browse(self.tx_id)
+                                tx.with_context(payment_safe_write=True)._process(dict(
+                                    reference=tx.reference, simulated_state='done'))
+                                tx._post_process_with_lock()
                                 return True
                             if operation == 'expire':
                                 return bool(bucket._release_offer(offer, now=offer.expires_at))
@@ -93,6 +100,23 @@ class CheckoutConcurrency(unittest.TestCase):
         self.assertNotEqual(result[0]['pid'], result[1]['pid'])
         self.evidence.append(dict(test=self._testMethodName, workers=result))
         return result
+
+    def create_payment(self, env, order):
+        return env['payment.transaction'].create(dict(provider_id=env.ref('payment.payment_provider_demo').id,
+            payment_method_id=env.ref('payment_demo.payment_method_demo').id, amount=order.amount_total,
+            currency_id=order.currency_id.id, partner_id=order.partner_invoice_id.id,
+            operation='online_direct', sale_order_ids=[(6, 0, order.ids)]))
+
+    def prepare_cart(self, payment=False):
+        self.prepare_offer()
+        with self.registry.cursor() as cr:
+            env = api.Environment(cr, SUPERUSER_ID, {})
+            offer = env['gt.bis.offer'].browse(self.offer_id)
+            order = env['gt.bis.checkout.service']._accept(offer, offer.website_id,
+                offer.customer_identity_snapshot, self.digest, offer.partner_id, {})
+            if payment:
+                self.tx_id = self.create_payment(env, order).id
+            cr.commit()
 
     def test_T192_acceptance(self):
         self.prepare_offer()
@@ -148,6 +172,29 @@ class CheckoutConcurrency(unittest.TestCase):
             self.assertLessEqual(env['sale.order'].search_count([('gt_bis_offer_id', '=', offer.id)]), 1)
             if offer.state == 'declined':
                 self.assertFalse(offer.allocation_held)
+
+    def test_T255_payment_expiry(self):
+        self.prepare_cart()
+        result = self.race(['payment', 'expire'])
+        self.assertEqual(sum(bool(r['result']) for r in result), 1)
+        with self.registry.cursor() as cr:
+            env = api.Environment(cr, SUPERUSER_ID, {})
+            offer = env['gt.bis.offer'].browse(self.offer_id)
+            if offer.sale_order_id.transaction_ids:
+                self.assertTrue(offer.allocation_held)
+                self.assertEqual(offer.state, 'payment_pending')
+            else:
+                self.assertEqual(offer.state, 'expired')
+
+    def test_T257_duplicate_callbacks(self):
+        self.prepare_cart(payment=True)
+        self.race(['callback', 'callback'])
+        with self.registry.cursor() as cr:
+            env = api.Environment(cr, SUPERUSER_ID, {})
+            offer = env['gt.bis.offer'].browse(self.offer_id)
+            self.assertEqual(offer.state, 'purchased')
+            self.assertEqual(env['gt.bis.event'].search_count([('offer_id', '=', offer.id),
+                ('event_type', '=', 'purchase_completed')]), 1)
 
     def test_T258_checkout_rollback(self):
         self.prepare_offer()
