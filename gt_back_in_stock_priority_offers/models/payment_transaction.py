@@ -10,6 +10,7 @@ class PaymentTransaction(models.Model):
     gt_bis_offer_id = fields.Many2one('gt.bis.offer', readonly=True, copy=False, index=True)
     gt_bis_order_id = fields.Many2one('sale.order', readonly=True, copy=False, index=True)
     gt_bis_started_at = fields.Datetime(readonly=True, copy=False)
+    gt_bis_original_provider_reference = fields.Char(readonly=True, copy=False)
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -73,6 +74,7 @@ class PaymentTransaction(models.Model):
             and (not order.gt_bis_offer_id or self.gt_bis_started_at < order.gt_bis_offer_id.expires_at))
 
     def _process(self, payment_data):
+        previous_reference = self.provider_reference
         result = super()._process(payment_data)
         # Native Odoo correctly rejects an inconsistent amount/currency. An error
         # resulting from a signed successful charge is not proof no money moved.
@@ -82,7 +84,16 @@ class PaymentTransaction(models.Model):
             internal(self.gt_bis_order_id.sudo()).write(dict(gt_bis_financial_exception=True,
                                                            gt_bis_exception_status=reason))
             if self.gt_bis_offer_id:
-                self.gt_bis_offer_id.sudo()._payment_exception(reason)
+                self.gt_bis_offer_id.sudo()._payment_exception(reason, 'financial_mismatch')
+        if self.gt_bis_order_id and self.provider_code == 'buckaroo' and self.provider_reference:
+            if not self.gt_bis_original_provider_reference:
+                models.Model.write(self.sudo(), {'gt_bis_original_provider_reference': previous_reference or self.provider_reference})
+            if previous_reference and previous_reference != self.provider_reference:
+                reason = 'Conflicting gateway transaction references for one payment attempt; standard financial reconciliation is required.'
+                internal(self.gt_bis_order_id.sudo()).write(dict(gt_bis_financial_exception=True,
+                                                               gt_bis_exception_status=reason))
+                if self.gt_bis_offer_id:
+                    self.gt_bis_offer_id.sudo()._payment_exception(reason, 'conflicting_payment')
         return result
 
     def _check_amount_and_confirm_order(self):
@@ -93,6 +104,8 @@ class PaymentTransaction(models.Model):
             order._bis_buckets()._lock()
             if tx.state == 'authorized':
                 # Native sale treats authorization as sufficient; this MVP requires capture.
+                continue
+            if order.gt_bis_financial_exception:
                 continue
             try:
                 with self.env.cr.savepoint():
@@ -106,8 +119,11 @@ class PaymentTransaction(models.Model):
                 # Financial fact was established before this savepoint; retain it.
                 # Serialization and all database/programming errors propagate to native retry.
                 if tx.gt_bis_offer_id:
+                    offer = tx.gt_bis_offer_id.sudo()
+                    kind = ('late_payment' if not offer.allocation_held else
+                            'stock_shortage' if offer.bucket_id._availability()['shortage'] else 'order_confirmation')
                     tx.gt_bis_offer_id.sudo()._payment_exception(
-                        'Successful payment could not complete the protected order. Review stock, identity, original expiry and native demand.')
+                        'Successful payment could not complete the protected order. Review stock, identity, original expiry and native demand.', kind)
                 else:
                     internal(order).write({'gt_bis_exception_status': 'Payment recorded; protected stock or order confirmation requires review.'})
         return confirmed

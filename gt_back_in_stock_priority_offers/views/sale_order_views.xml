@@ -32,7 +32,7 @@
             <xpath expr="//header" position="inside"><button name="action_recheck_purchase" type="object" string="Recheck purchase" groups="gt_back_in_stock_priority_offers.group_manager"/></xpath>
             <xpath expr="//sheet" position="inside"><group string="Payment and order reconciliation">
                 <field name="payment_started_at"/><field name="payment_obligation"/><field name="expiry_blocked"/>
-                <field name="payment_exception"/><field name="last_payment_reconciled_at"/>
+                <field name="payment_exception_kind"/><field name="payment_exception"/><field name="last_payment_reconciled_at"/>
                 <field name="failure_reason"/><field name="stock_shortage"/>
                 <field name="payment_transaction_ids" groups="account.group_account_manager" readonly="1"/>
             </group></xpath>

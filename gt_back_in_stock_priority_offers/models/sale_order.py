@@ -284,7 +284,7 @@ class SaleOrder(models.Model):
         internal(offer)._checkout_write(dict(state='purchased', allocation_held=False, purchased_at=now,
             payment_obligation=False, expiry_blocked=False, token_digest=False,
             token_consumed_at=now, token_revoked_at=now, payment_exception=False,
-            last_payment_reconciled_at=now))
+            payment_exception_kind=False, last_payment_reconciled_at=now))
         internal(self.sudo()).write({'gt_bis_exception_status': False})
         if offer.payment_activity_id:
             offer.payment_activity_id.action_feedback(feedback='Standard payment, confirmed order and native demand verified.')

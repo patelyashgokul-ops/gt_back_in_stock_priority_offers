@@ -13,6 +13,12 @@ class Offer(models.Model):
     payment_started_at = fields.Datetime(readonly=True)
     last_payment_reconciled_at = fields.Datetime(readonly=True)
     payment_exception = fields.Char(readonly=True)
+    payment_exception_kind = fields.Selection([(value, label) for value, label in (
+        ('stock_shortage', 'Stock shortage'), ('payment_pending', 'Overdue payment'),
+        ('late_payment', 'Late successful payment'), ('conflicting_payment', 'Conflicting callbacks'),
+        ('financial_mismatch', 'Financial data mismatch'), ('order_confirmation', 'Order confirmation'),
+        ('invalid_order', 'Invalid linked order'), ('hold_transfer', 'Native demand transfer'),
+        ('unsupported_method', 'Unsupported payment method'), ('identity_conflict', 'Customer identity conflict'))], readonly=True)
     payment_activity_id = fields.Many2one('mail.activity', readonly=True)
     payment_transaction_ids = fields.One2many('payment.transaction', 'gt_bis_offer_id', readonly=True)
 
@@ -22,16 +28,16 @@ class Offer(models.Model):
         allowed = {'state', 'allocation_held', 'purchased_at', 'payment_obligation', 'expiry_blocked',
                    'token_digest', 'token_consumed_at', 'token_revoked_at', 'failure_reason',
                    'expired_at', 'declined_at', 'cancelled_at', 'payment_started_at',
-                   'last_payment_reconciled_at', 'payment_exception', 'payment_activity_id'}
+                   'last_payment_reconciled_at', 'payment_exception', 'payment_exception_kind', 'payment_activity_id'}
         if set(vals) - allowed:
             raise ValidationError('Immutable purchase scope.')
         return models.Model.write(self, vals)
 
-    def _payment_exception(self, reason):
+    def _payment_exception(self, reason, kind='order_confirmation'):
         self.bucket_id._require_internal()
         self.ensure_one()
         self.bucket_id._lock()
-        values = dict(payment_exception=reason, last_payment_reconciled_at=fields.Datetime.now())
+        values = dict(payment_exception=reason, payment_exception_kind=kind, last_payment_reconciled_at=fields.Datetime.now())
         if self.allocation_held:
             values.update(payment_obligation=True, expiry_blocked=True)
         if self.payment_exception != reason:
@@ -65,7 +71,7 @@ class Offer(models.Model):
         positive = transactions.filtered(lambda t: t.state in ('authorized', 'done'))
         internal(self)._checkout_write({'last_payment_reconciled_at': fields.Datetime.now()})
         if not self.allocation_held and self.state != 'purchased' and positive:
-            self._payment_exception('Late successful payment after allocation release. Review standard financial reconciliation.')
+            self._payment_exception('Late successful payment after allocation release. Review standard financial reconciliation.', 'late_payment')
             return
         if self.state == 'purchased':
             return
@@ -74,7 +80,7 @@ class Offer(models.Model):
                 with self.env.cr.savepoint():
                     order._bis_finalize()
             except (ValidationError, AccessError):
-                self._payment_exception('Confirmed order could not transfer its logical hold. Review payment, identity and native demand.')
+                self._payment_exception('Confirmed order could not transfer its logical hold. Review payment, identity and native demand.', 'hold_transfer')
             return
         if positive.filtered(lambda t: t.state == 'done'):
             # Financial post-processing may already be complete while fulfillment
@@ -86,7 +92,7 @@ class Offer(models.Model):
         if unresolved:
             internal(self)._checkout_write({'payment_obligation': True, 'expiry_blocked': True})
             if self.payment_started_at and fields.Datetime.now() > self.payment_started_at + timedelta(minutes=30):
-                self._payment_exception('Payment remains unresolved. Review the standard transaction; do not release inventory on timeout.')
+                self._payment_exception('Payment remains unresolved. Review the standard transaction; do not release inventory on timeout.', 'payment_pending')
             return
         if order.gt_bis_financial_exception:
             internal(self)._checkout_write({'payment_obligation': True, 'expiry_blocked': True})
