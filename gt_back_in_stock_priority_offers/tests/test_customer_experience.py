@@ -489,6 +489,7 @@ class CustomerExperience(BisCase, MockSmtplibCase):
 
     def test_cleanup_bounded(self):
         c, selector, code = self.challenge()
+        before = self.env['gt.bis.identity.challenge'].search_count([])
         with patch.object(fields.Datetime, 'now', return_value=c.expires_at + timedelta(days=2)):
             self.env['gt.bis.identity.challenge']._cleanup(limit=1)
-        self.assertFalse(c.exists())
+        self.assertEqual(self.env['gt.bis.identity.challenge'].search_count([]), before - 1)

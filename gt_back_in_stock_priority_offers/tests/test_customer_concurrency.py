@@ -56,7 +56,11 @@ class CustomerConcurrency(unittest.TestCase):
                     if operation == 'register':
                         return env['gt.bis.website.service']._register_verified(
                             env['gt.bis.identity.challenge'].browse(self.challenge_id), website).id
+                    if operation == 'limit':
+                        return env['gt.bis.rate.limit']._take(website, 'independent', 'same-identity', 1)
                     o = env['gt.bis.offer'].browse(self.offer_id)
+                    if operation == 'invite':
+                        return env['gt.bis.notification']._prepare('offer_invitation', offer=o).id
                     if operation == 'expire':
                         return bool(o.bucket_id._release_offer(o, now=o.expires_at))
                     try:
@@ -107,3 +111,42 @@ class CustomerConcurrency(unittest.TestCase):
             env = api.Environment(cr, SUPERUSER_ID, {})
             self.assertFalse(env['gt.bis.offer'].browse(self.offer_id).allocation_held)
             self.assertEqual(env['gt.bis.event'].search_count([('offer_id', '=', self.offer_id), ('event_type', '=', 'allocation_released')]), 1)
+
+    def test_rate_workers(self):
+        results = self.race(['limit', 'limit'])
+        self.assertEqual(sum(r['result'] for r in results), 1)
+
+    def test_invitation_race(self):
+        self.prepare_offer()
+        results = self.race(['invite', 'invite'])
+        self.assertEqual(results[0]['result'], results[1]['result'])
+        with self.registry.cursor() as cr:
+            env = api.Environment(cr, SUPERUSER_ID, {})
+            self.assertEqual(env['gt.bis.notification'].search_count([('offer_id', '=', self.offer_id), ('notification_type', '=', 'offer_invitation')]), 1)
+
+    def prepare_offer(self):
+        with self.registry.cursor() as cr:
+            env = api.Environment(cr, SUPERUSER_ID, {})
+            c = env['gt.bis.identity.challenge'].browse(self.challenge_id)
+            env['gt.bis.identity.challenge']._verify(self.selector, self.code, c.website_id,
+                'waitlist_registration', 'race-session')
+            waiter = env['gt.bis.website.service']._register_verified(c, c.website_id)
+            b = waiter.bucket_id
+            env['stock.quant']._update_available_quantity(b.product_id, b.warehouse_id.lot_stock_id, 1)
+            self.offer_id = b._allocate().id
+            cr.commit()
+
+    def test_T175_invitation_transaction_rollback(self):
+        self.prepare_offer()
+        with self.registry.cursor() as cr:
+            env = api.Environment(cr, SUPERUSER_ID, {})
+            o = env['gt.bis.offer'].browse(self.offer_id)
+            n = env['gt.bis.notification']._prepare('offer_invitation', offer=o)
+            mail_id = n.mail_id.id
+            cr.rollback()
+        with self.registry.cursor() as cr:
+            env = api.Environment(cr, SUPERUSER_ID, {})
+            self.assertFalse(env['mail.mail'].browse(mail_id).exists())
+            self.assertFalse(env['gt.bis.notification'].search_count([('offer_id', '=', self.offer_id)]))
+            self.assertFalse(env['gt.bis.offer'].browse(self.offer_id).token_digest)
+        self.evidence.append(dict(test=self._testMethodName, mail_and_token_rollback_from_fresh_transaction=True))

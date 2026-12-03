@@ -56,8 +56,8 @@ class Waitlist(models.Model):
 class Offer(models.Model):
     _inherit = 'gt.bis.offer'
 
-    public_reference = fields.Char(default=lambda s: secrets.token_urlsafe(24), copy=False,
-                                   groups='base.group_system', index=True)
+    public_reference = fields.Char(copy=False, groups='base.group_system', index=True)
+    _public_reference_unique = models.Constraint('UNIQUE(public_reference)', 'Offer reference already exists.')
     notification_status = fields.Selection(selection_add=[('queued', 'Queued'), ('unknown', 'Transmission unknown')],
         ondelete={'queued': 'set default', 'unknown': 'set default'})
     notification_ids = fields.One2many('gt.bis.notification', 'offer_id')
@@ -66,11 +66,24 @@ class Offer(models.Model):
     notification_retry_count = fields.Integer(compute='_compute_notification_info')
     reminder_status = fields.Char(compute='_compute_notification_info')
 
+    @api.private
+    def init(self):
+        super().init()
+        # Field defaults during schema upgrades can be evaluated once for many
+        # historical rows. Backfill separately without touching FIFO/snapshots.
+        self.env.cr.execute('''SELECT id FROM gt_bis_offer WHERE public_reference IS NULL
+            OR public_reference IN (SELECT public_reference FROM gt_bis_offer
+                GROUP BY public_reference HAVING count(*) > 1)''')
+        for (offer_id,) in self.env.cr.fetchall():
+            self.env.cr.execute('UPDATE gt_bis_offer SET public_reference=%s WHERE id=%s',
+                                [secrets.token_urlsafe(24), offer_id])
+
     @api.model_create_multi
     def create(self, vals_list):
         if not self.env.su:
             raise AccessError('Internal service required.')
-        vals_list = [dict(vals, name=vals.get('name') or self.env['ir.sequence'].next_by_code('gt.bis.offer') or 'Priority Offer')
+        vals_list = [dict(vals, public_reference=secrets.token_urlsafe(24),
+                         name=vals.get('name') or self.env['ir.sequence'].next_by_code('gt.bis.offer') or 'Priority Offer')
                      for vals in vals_list]
         return super().create(vals_list)
 

@@ -100,6 +100,35 @@ class WebsiteHttp(BisCase, HttpCase):
             self.assertEqual(waiter.product_id, self.product)
             self.assertEqual(waiter.state, 'waiting')
 
+    def test_authenticated_registration(self):
+        self.authenticate(self.portal.login, self.portal.login)
+        self.test_http_registration_end_to_end()
+
+    def test_http_rate_limit(self):
+        with self.gate():
+            token = self.csrf(self.page())
+            before = self.env['gt.bis.notification'].search_count([('notification_type', '=', 'identity_verification')])
+            for number in range(12):
+                response = self.url_open('/priority-stock/join', data=dict(product=str(self.product.id),
+                    quantity='1', email='bounded%s@example.com' % number, consent='yes', csrf_token=token))
+                self.assertIn('If this request is eligible', response.text)
+            after = self.env['gt.bis.notification'].search_count([('notification_type', '=', 'identity_verification')])
+            self.assertEqual(after-before, 10)
+
+    def test_cross_website_offer_http(self):
+        o = self.offer()
+        raw = o._rotate_token()
+        self.site2.domain = 'https://other-bis.example.test'
+        self.site2.bis_registration_enabled = True
+        with self.gate():
+            response = self.url_open('/priority-stock/verify', headers={'Host': 'other-bis.example.test'})
+            token = self.csrf(response)
+            response = self.url_open('/priority-stock/offer/exchange', headers={'Host': 'other-bis.example.test'},
+                data={'invitation': o.public_reference + '.' + raw, 'csrf_token': token})
+            self.assertIn('Offer unavailable', response.text)
+            self.assertNotIn('Allocated Quantity', response.text)
+            self.assertTrue(o.allocation_held)
+
     def test_T184_desktop(self):
         with self.gate():
             self.browser_js('/priority-stock/join?product=' + str(self.product.id), """
