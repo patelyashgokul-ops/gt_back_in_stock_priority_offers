@@ -445,7 +445,7 @@ class ReportingCase(BisCase):
 
     def test_T352_sensitive_dashboard_and_export(self):
         offer = self.offer(self.customer('secrets'))
-        offer._rotate_token()
+        raw=offer._rotate_token()
         data = json.dumps(self.dashboard(),default=str)
         self.assertNotIn(offer.email,data)
         self.assertNotIn(offer.token_digest,data)
@@ -454,6 +454,15 @@ class ReportingCase(BisCase):
             offer.export_data(['token_digest'])
         with self.assertRaises(AccessError):
             offer.waitlist_id.export_data(['offer_ids/token_digest'])
+        notification=self.env['gt.bis.notification'].create(dict(company_id=self.a.id,website_id=self.site.id,
+            waitlist_id=offer.waitlist_id.id,offer_id=offer.id,notification_type='offer_invitation',
+            notification_key='private-export-fixture',recipient=offer.email))
+        mail=self.env['mail.mail'].create(dict(subject='Synthetic private payload',body_html='Private test link '+raw,
+            email_to=offer.email,state='cancel',bis_notification_id=notification.id))
+        notification._service_write({'mail_id':mail.id})
+        self.assertIn(raw,mail.body_html)
+        with self.assertRaises(AccessError):
+            notification.export_data(['mail_id/body_html'])
 
     def test_T286_completion_event_range(self):
         old = fields.Datetime.now()-timedelta(days=12)

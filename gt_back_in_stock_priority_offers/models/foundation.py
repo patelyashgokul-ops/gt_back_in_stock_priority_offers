@@ -1,6 +1,10 @@
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
+REPORT_PRIVATE_FIELDS = frozenset({'token_digest','token_revision','secret_digest','selector','public_reference',
+    'token_issued_at','token_consumed_at','token_revoked_at','access_token','body','body_html','body_plain',
+    'password','smtp_pass','buckaroo_secret_key','buckaroo_website_key'})
+
 class Protected(models.AbstractModel):
     _name = 'gt.bis.protected'
     _description = 'Internal service boundary'
@@ -46,19 +50,16 @@ class Protected(models.AbstractModel):
 
     def _export_rows(self, fields, *, _is_toplevel_call=True):
         # Enforce this during recursive native exports as well as at the UI.
-        secrets = {'token_digest', 'token_revision', 'secret_digest', 'selector',
-                   'public_reference', 'token_issued_at', 'token_consumed_at', 'token_revoked_at'}
         for path in fields:
             parts = path.split('/') if isinstance(path, str) else path
-            if any(part.split('@')[0] in secrets for part in parts):
+            if any(part.split('@')[0] in REPORT_PRIVATE_FIELDS for part in parts):
                 raise AccessError('Identity and invitation secrets cannot be exported.')
         return super()._export_rows(fields, _is_toplevel_call=_is_toplevel_call)
 
     @api.model
     def fields_get(self, allfields=None, attributes=None):
         result = super().fields_get(allfields=allfields, attributes=attributes)
-        for name in ('token_digest', 'token_revision', 'secret_digest', 'selector',
-                     'public_reference', 'token_issued_at', 'token_consumed_at', 'token_revoked_at'):
+        for name in REPORT_PRIVATE_FIELDS:
             if name in result:
                 result[name]['exportable'] = False
         return result
