@@ -133,6 +133,10 @@ class CompletionHttp(BrowserCleanupMixin, BisCase, HttpCase):
     proof = PriorityCheckoutHttp.proof
     stock = PriorityCheckoutHttp.stock
 
+    def url_open(self, *args, **kwargs):
+        kwargs.setdefault('timeout', 30)
+        return super().url_open(*args, **kwargs)
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
