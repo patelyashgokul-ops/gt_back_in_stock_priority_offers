@@ -144,7 +144,7 @@ class WebsiteHttp(BisCase, HttpCase):
                 if (timer.textContent !== 'Offer Expired') throw new Error('Expiry boundary not rendered');
                 if (document.querySelector('form button:not([disabled])')) throw new Error('Expired action enabled');
                 console.log('test successful');
-            """, ready='Boolean(document.querySelector("[data-expires]"))', cookies=cookies)
+            """, ready='document.readyState === "complete" && Boolean(document.querySelector("[data-expires]"))', cookies=cookies)
             self.assertEqual(o.state, 'active')
             self.assertTrue(o.allocation_held)
 

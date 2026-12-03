@@ -1,5 +1,5 @@
 {'name': 'Back-in-Stock Priority Offers',
- 'summary': 'Backend foundation for exclusive, time-limited restock offers',
+ 'summary': 'Verified waitlists and secure time-limited restock offers',
  'author': 'Golok Technology',
  'version': '20.0.3.0.0',
  'license': 'OPL-1',
@@ -14,9 +14,9 @@
  'price': 99.0,
  'currency': 'USD',
  'website': 'mailto:patelyash.gokul@gmail.com?subject=Schedule%20Demo%20-%20Back-in-Stock%20Priority%20Offers',
- 'description': 'Backend FIFO allocation and expiry engine. Production '
-                'automation, customer registration, checkout protection and '
-                'delivery are not enabled. Schedule Demo: '
+ 'description': 'FIFO allocation, verified customer waitlists and transactional offers. '
+                'Production customer workflows remain gated pending checkout protection. '
+                'Schedule Demo: '
                 'patelyash.gokul@gmail.com',
  'data': ['security/bis_security.xml',
           'security/bis_access.xml',
