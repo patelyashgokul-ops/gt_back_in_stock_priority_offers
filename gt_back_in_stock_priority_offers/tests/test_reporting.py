@@ -1,0 +1,278 @@
+"""Phase 5 business assertions, with native isolated payment/stock fixtures."""
+from datetime import timedelta
+from unittest.mock import patch
+
+from odoo import fields, models
+from odoo.exceptions import AccessError, ValidationError
+from odoo.tests import tagged
+
+from .common import BisCase
+from .test_priority_checkout import PriorityCheckoutCase
+
+
+@tagged('post_install', '-at_install', 'bis_reporting')
+class ReportingCase(BisCase):
+    accept = PriorityCheckoutCase.accept
+    payment = PriorityCheckoutCase.payment
+    process = PriorityCheckoutCase.process
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.product.write({'list_price': 25, 'is_published': True, 'taxes_id': [(5, 0, 0)]})
+        cls.site.domain = 'https://reporting.example.test'
+        cls.provider = cls.env.ref('payment.payment_provider_demo')
+        cls.provider.write({'is_live': False, 'active': True, 'company_id': cls.a.id})
+        cls.method = cls.env.ref('payment_demo.payment_method_demo')
+        cls.financial = cls.manager.copy({'login': 'bis_financial', 'group_ids': [(4, cls.env.ref('gt_back_in_stock_priority_offers.group_financial_reporting').id), (4, cls.env.ref('sales_team.group_sale_manager').id)]})
+
+    def setUp(self):
+        super().setUp()
+        self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, 10)
+
+    def dashboard(self, user=None, **filters):
+        filters.setdefault('website_id', self.site.id)
+        return self.env['gt.bis.dashboard'].with_user(user or self.operator).get_dashboard(filters)
+
+    def cards(self, **filters):
+        return {c['key']: c for c in self.dashboard(**filters)['cards']}
+
+    def customer(self, index, **kw):
+        email = 'reporting-%s@example.invalid' % index
+        return self.registration(email=email, customer_identity_key=email, **kw)
+
+    def complete(self, index=0):
+        offer, order = self.accept(self.offer(self.customer(index)))
+        self.process(self.payment(order))
+        self.assertEqual(offer.state, 'purchased')
+        return offer, order
+
+    def test_T280_T289_authorized_empty(self):
+        data = self.dashboard()
+        self.assertEqual(len(data['cards']), 9)  # financial card intentionally absent
+        self.assertTrue(all(c['value'] in (0, '0', 'N/A') for c in data['cards']))
+        self.assertEqual(data['cohort']['conversion'], None)
+        self.assertFalse(data['events'])
+
+    def test_T281_T349_T350_access(self):
+        for user in (self.ordinary, self.portal, self.env.ref('base.public_user')):
+            with self.assertRaises(AccessError):
+                self.dashboard(user=user)
+            with self.assertRaises(AccessError):
+                self.env['gt.bis.dashboard'].with_user(user).get_filter_options()
+
+    def test_T282_T348_company_filter(self):
+        self.customer(1)
+        self.assertEqual(self.cards(company_id=self.a.id)['waiting']['value'], 1)
+        with self.assertRaises(AccessError):
+            self.dashboard(company_id=self.b.id)
+
+    def test_T283_T285_scope_filters(self):
+        self.customer(1)
+        self.assertEqual(self.cards(website_id=self.site2.id)['waiting']['value'], 0)
+        self.assertEqual(self.cards(warehouse_id=self.wa2.id)['waiting']['value'], 0)
+        self.assertEqual(self.cards(product_id=self.variant_template.product_variant_ids[0].id)['waiting']['value'], 0)
+        self.assertEqual(self.cards(product_tmpl_id=self.product.product_tmpl_id.id)['waiting']['value'], 1)
+
+    def test_T286_T288_snapshot_dates(self):
+        self.customer(1, registered_at=fields.Datetime.now()-timedelta(days=200))
+        self.offer(self.customer(2), issued_at=fields.Datetime.now()-timedelta(days=100), expires_at=fields.Datetime.now()-timedelta(days=99))
+        data = self.dashboard(period='today')
+        self.assertEqual(next(c['value'] for c in data['cards'] if c['key']=='waiting'), 2)
+        self.assertEqual(data['cohort']['unresolved'], 0)
+
+    def test_T287_invalid_filter_inputs(self):
+        for filters in ({'model': 'res.users'}, {'company_id': '1'}, {'product_id': [1]}, {'period': 'bogus'},
+                        {'period': 'custom', 'date_from': '2026-03-10', 'date_to': '2026-03-01'}):
+            with self.assertRaises((ValidationError, AccessError)):
+                self.dashboard(**filters)
+
+    def test_T290_T291_registration_identity_counts(self):
+        self.customer(1)
+        other = self.make_policy(website_id=self.site3.id)
+        bucket = self.env['gt.bis.stock.bucket'].sudo().create(dict(company_id=self.a.id, warehouse_id=self.wa2.id, product_id=self.product.id))
+        self.customer(1, policy_id=other.id, website_id=self.site3.id, warehouse_id=self.wa2.id, bucket_id=bucket.id)
+        data = self.env['gt.bis.dashboard'].with_user(self.operator).get_dashboard({})
+        self.assertEqual(next(c['value'] for c in data['cards'] if c['key']=='waiting'), 2)
+        self.assertEqual(data['unique_customers'], 1)
+
+    def test_T292_T293_T296_expiry_eligibility(self):
+        self.offer(self.customer(1))
+        old = fields.Datetime.now()-timedelta(days=2)
+        self.offer(self.customer(2), issued_at=old, expires_at=old+timedelta(days=1))
+        cards = self.cards()
+        self.assertEqual(cards['active']['value'], 1)
+        self.assertEqual(cards['expiring']['value'], 1)
+        self.assertEqual(cards['expired']['value'], 0)
+
+    def test_T294_T295_hold_overlap(self):
+        offer, order = self.complete()
+        state = self.bucket._availability()
+        self.assertEqual(state['holds'], 0)
+        self.assertEqual(self.bucket._report_hold_quantities(offer)[self.bucket.id], 0)
+        self.assertEqual(self.cards()['holds']['value'], '0')
+
+    def test_T297_pending_snapshot_includes_old(self):
+        offer, order = self.accept(self.offer(self.customer(1)))
+        self.process(self.payment(order), 'pending')
+        with patch.object(fields.Datetime, 'now', return_value=offer.expires_at+timedelta(days=100)):
+            cards = self.cards(period='today')
+            self.assertEqual(cards['pending']['value'], 1)
+            self.assertEqual(cards['active']['value'], 0)
+            self.assertEqual(cards['expiring']['value'], 0)
+
+    def test_T298_T311_completed_sales(self):
+        offer, order = self.complete()
+        data = self.dashboard(user=self.financial)
+        self.assertEqual(next(c['value'] for c in data['cards'] if c['key']=='purchased'), 1)
+        self.assertEqual(data['sales']['original'][0]['amount'], order.order_line.price_subtotal)
+        self.assertEqual(data['sales']['companies'][0]['amount'], 25)
+        report = self.env['gt.bis.sales.report'].with_user(self.financial).search([('offer_id','=',offer.id)])
+        self.assertEqual(len(report), 1)
+        self.assertEqual(report.untaxed_value, 25)
+
+    def test_T299_terminal_expiry(self):
+        offer = self.offer(self.customer(1))
+        with patch.object(fields.Datetime, 'now', return_value=offer.expires_at+timedelta(seconds=1)):
+            self.bucket._expire()
+            self.assertEqual(self.cards(period='all')['expired']['value'], 1)
+
+    def test_T301_T310_conversion_counts(self):
+        self.complete(1)
+        declined = self.offer(self.customer(2)); declined._transition('declined')
+        cancelled = self.offer(self.customer(3)); cancelled._transition('cancelled')
+        self.offer(self.customer(4))
+        offer, order = self.accept(self.offer(self.customer(5)))
+        self.process(self.payment(order), 'pending')
+        data = self.dashboard()
+        self.assertEqual(data['cohort'], dict(purchased=1, resolved=3, unresolved=2, conversion=33.33))
+        counts = self.env['gt.bis.offer']._read_group([('website_id','=',self.site.id)], ['website_id'], ['purchased_count:sum','resolved_count:sum'])
+        self.assertEqual(counts[0][1:], (1, 3))
+
+    def test_T304_unresolved_terminal_payment(self):
+        offer = self.offer(self.customer(1)); offer._transition('cancelled')
+        offer._payment_exception('Synthetic late payment review', 'late_payment')
+        data = self.dashboard()
+        self.assertEqual(data['cohort']['resolved'], 0)
+        self.assertEqual(data['cohort']['unresolved'], 1)
+
+    def test_T306_T308_later_cohort_resolution(self):
+        offer = self.offer(self.customer(1))
+        before = self.dashboard()
+        self.assertIsNone(before['cohort']['conversion'])
+        self.complete(2)
+        after = self.dashboard()
+        self.assertEqual(after['cohort']['conversion'], 100)
+        self.assertEqual(after['cohort']['unresolved'], 1)
+        offer._transition('declined')
+        self.assertEqual(self.dashboard()['cohort']['conversion'], 50)
+
+    def test_T307_issuance_cohort(self):
+        old = fields.Datetime.now()-timedelta(days=60)
+        offer = self.offer(self.customer(1), issued_at=old, expires_at=old+timedelta(days=1))
+        self.bucket._expire()
+        self.assertEqual(self.dashboard()['cohort']['resolved'], 0)
+        self.assertEqual(self.dashboard(period='all')['cohort']['resolved'], 1)
+
+    def test_T312_T314_no_uncompleted_sales(self):
+        offer, order = self.accept(self.offer(self.customer(1)))
+        tx = self.payment(order)
+        self.assertFalse(self.dashboard(user=self.financial)['sales']['original'])
+        self.process(tx, 'pending')
+        self.assertFalse(self.dashboard(user=self.financial)['sales']['original'])
+        self.process(tx, 'error')
+        self.assertFalse(self.dashboard(user=self.financial)['sales']['original'])
+
+    def test_T315_T318_native_discount_delivery(self):
+        carrier = self.env['delivery.carrier'].create(dict(name='Reporting delivery', product_id=self.service.id, delivery_type='fixed', fixed_price=7, website_id=self.site.id))
+        offer, order = self.accept(self.offer(self.customer(1)))
+        order._set_delivery_method(carrier)
+        self.process(self.payment(order))
+        self.assertEqual(order.amount_untaxed, 32)
+        self.assertEqual(self.dashboard(user=self.financial)['sales']['original'][0]['amount'], 25)
+        self.assertEqual(self.env['gt.bis.sales.report'].search_count([('offer_id','=',offer.id)]), 1)
+
+    def test_T319_T320_cancellation_history(self):
+        offer, order = self.complete()
+        order.action_cancel()
+        data = self.dashboard(user=self.financial)
+        self.assertEqual(offer.state, 'purchased')
+        self.assertEqual(next(c['value'] for c in data['cards'] if c['key']=='purchased'), 1)
+        self.assertFalse(data['sales']['original'])
+        report = self.env['gt.bis.sales.report'].search([('offer_id','=',offer.id)])
+        self.assertEqual(report.untaxed_value, 0)
+        self.assertEqual(report.purchased_count, 1)
+
+    def test_T325_T351_financial_permissions(self):
+        self.complete()
+        self.assertIsNone(self.dashboard()['sales'])
+        self.assertNotIn('sales', self.cards())
+        with self.assertRaises(AccessError):
+            self.env['gt.bis.dashboard'].with_user(self.operator)._sales([])
+        with self.assertRaises(AccessError):
+            self.env['gt.bis.sales.report'].with_user(self.operator).search([])
+        self.manager.group_ids = [(4, self.env.ref('gt_back_in_stock_priority_offers.group_financial_reporting').id)]
+        self.assertIsNone(self.dashboard(user=self.manager)['sales'])
+
+    def test_T326_T329_variant_demand_oldest(self):
+        oldest = fields.Datetime.now()-timedelta(days=12)
+        self.customer(1, registered_at=oldest, requested_qty=3)
+        self.customer(2)
+        product = self.dashboard()['demand'][0]
+        self.assertEqual(product['id'], self.product.id)
+        self.assertEqual(product['quantity'], 4)
+        self.assertEqual(product['oldest'], oldest)
+
+    def test_T331_T334_native_report_export(self):
+        offer = self.offer(self.customer(1))
+        exported = offer.with_user(self.operator).export_data(['name','product_id/name','state'])
+        self.assertEqual(exported['datas'][0][2], 'active')
+        fields_meta = offer.with_user(self.operator).fields_get()
+        self.assertNotIn('token_digest', fields_meta)
+        self.assertNotIn('token_consumed_at', fields_meta)
+        with self.assertRaises(AccessError):
+            offer.with_user(self.operator).export_data(['token_digest'])
+
+    def test_T335_all_count_drilldowns(self):
+        self.offer(self.customer(1))
+        self.customer(2)
+        for card in self.dashboard()['cards']:
+            if isinstance(card['value'], int):
+                action = card['action']
+                self.assertEqual(self.env[action['res_model']].with_user(self.operator).search_count(action['domain']), card['value'])
+
+    def test_T336_T340_incident_deduplication(self):
+        offer, order = self.accept(self.offer(self.customer(1)))
+        self.process(self.payment(order), 'pending')
+        offer._payment_exception('Synthetic late payment incident', 'late_payment')
+        activity = offer.payment_activity_id
+        offer._payment_exception('Synthetic late payment incident', 'late_payment')
+        self.assertTrue(activity)
+        self.assertEqual(offer.payment_activity_id, activity)
+        report = self.env['gt.bis.exception.report'].search([('offer_id','=',offer.id)])
+        self.assertEqual(len(report), 1)
+        self.assertEqual(report.severity, '1_critical')
+        self.assertEqual(self.cards()['exceptions']['value'], 1)
+
+    def test_T341_T345_safe_review(self):
+        offer, order = self.accept(self.offer(self.customer(1)))
+        self.process(self.payment(order), 'pending')
+        offer._payment_exception('Retain financial hold for verification', 'late_payment')
+        incident = self.env['gt.bis.exception.report'].search([('offer_id','=',offer.id)])
+        with self.assertRaises(AccessError):
+            incident.with_user(self.operator).action_safe_recheck()
+        incident.with_user(self.manager).action_safe_recheck()
+        self.assertTrue(offer.allocation_held)
+        self.assertTrue(offer.payment_exception)
+        self.assertEqual(len(incident.exists()), 1)
+        self.assertFalse(self.bucket._release_offer(offer, 'cancelled'))
+        event = self.env['gt.bis.event'].search([('offer_id','=',offer.id),('event_type','=','payment_exception')],limit=1)
+        self.assertIn('Retain financial hold', event.reason)
+
+    def test_T354_immutable_history(self):
+        self.offer(self.customer(1))._transition('declined')
+        event = self.env['gt.bis.event'].search([('bucket_id','=',self.bucket.id)],limit=1)
+        with self.assertRaises(AccessError):
+            event.write({'reason':'hidden'})
+        with self.assertRaises(AccessError):
+            event.unlink()

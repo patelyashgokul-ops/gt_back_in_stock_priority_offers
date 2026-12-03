@@ -137,7 +137,11 @@ class Dashboard(models.AbstractModel):
                 _('Confirmed eligible product-line untaxed value after standard line discounts; excludes delivery, cancelled orders and unrelated lines. Not collected cash or accounting revenue.'))
         exceptions = self._exception_domain(domain)
         card('exceptions', _('Operational Exceptions'), 'gt.bis.exception.report', exceptions, _('Current unresolved incidents'), 'exclamation-triangle')
-        outcomes = [{'state': state, 'count': count} for state, count in Offer._read_group(cohort, ['state'], ['__count'])]
+        outcome_counts = dict(purchased=bought, expired=0, declined=0, cancelled=0, unresolved=unresolved)
+        for state, count in Offer._read_group(cohort + [('resolved_count', '=', 1), ('state', '!=', 'purchased')], ['state'], ['__count']):
+            outcome_counts[state] = count
+        labels = dict(purchased=_('Purchased'), expired=_('Expired'), declined=_('Declined'), cancelled=_('Cancelled'), unresolved=_('Unresolved'))
+        outcomes = [dict(state=state, label=labels[state], count=count) for state, count in outcome_counts.items()]
         demand = Wait._read_group(waiting, ['product_id'], ['__count', 'requested_qty:sum', 'registered_at:min'],
             order='requested_qty:sum desc', limit=10)
         upcoming = Offer.search_read(soon, ['name', 'product_id', 'allocated_qty', 'website_id', 'expires_at', 'notification_status', 'state'],
@@ -147,6 +151,9 @@ class Dashboard(models.AbstractModel):
         incidents = self.env['gt.bis.exception.report'].search_read(exceptions,
             ['name', 'category', 'severity', 'product_id', 'detected_at', 'next_action'], limit=10, order='severity, detected_at')
         events = self.env['gt.bis.event'].search_read(domain, ['event_type', 'event_datetime', 'product_id', 'offer_id'], limit=15)
+        event_labels = dict(self.env['gt.bis.event']._fields['event_type']._description_selection(self.env))
+        for row in events:
+            row['label'] = event_labels.get(row['event_type'], row['event_type'])
         trends = {}
         for key, model, field, extra in [
             ('verified', Wait, 'verified_at', [('verified_at', '!=', False)]),
@@ -168,7 +175,13 @@ class Dashboard(models.AbstractModel):
     @api.model
     def _exception_domain(self, domain):
         # SQL view has exactly the same scope fields as the business sources.
-        return domain
+        result = []
+        for term in domain:
+            if term[0] == 'website_id':
+                result += ['|', term, '&', ('website_id', '=', False), ('bucket_id.waitlist_ids.website_id', '=', term[2])]
+            else:
+                result.append(term)
+        return result
 
     @api.model
     def _sales(self, domain):

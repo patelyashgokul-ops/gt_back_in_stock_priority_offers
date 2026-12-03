@@ -5,6 +5,7 @@ from odoo.exceptions import AccessError
 
 class Waitlist(models.Model):
     _inherit = 'gt.bis.waitlist'
+    _reporting_queue_index = models.Index('(company_id, bucket_id, state, registered_at)')
 
     @api.model
     def _search_eligibility(self, operator, value):
@@ -27,15 +28,19 @@ class Waitlist(models.Model):
         for policy in policies:
             try:
                 policy._validate()
-                valid.append(policy.id)
+                valid.append(Domain([('policy_id', '=', policy.id),
+                    ('company_id', '=', policy.company_id.id),
+                    ('website_id', '=', policy.website_id.id),
+                    ('warehouse_id', '=', policy.website_id.warehouse_id.id),
+                    ('product_id.product_tmpl_id', '=', policy.product_tmpl_id.id)]))
             except ValidationError:
                 continue
         domain = Domain([
             ('state', '=', 'waiting'), ('verified_at', '!=', False),
             ('customer_identity_key', '!=', False), ('requested_qty', '>', 0),
-            ('product_id.active', '=', True), ('policy_id', 'in', valid),
+            ('product_id.active', '=', True),
             ('offer_ids', '=', False),
-        ])
+        ]) & Domain.OR(valid)
         # A historically consumed registration cannot regain FIFO. Holds in the
         # shared bucket also block another registration of the same identity.
         holds = self.env['gt.bis.offer']._read_group(
@@ -83,7 +88,6 @@ class Offer(models.Model):
     _issued_reporting_index = models.Index('(company_id, issued_at)')
     _purchased_reporting_index = models.Index('(company_id, purchased_at) WHERE purchased_at IS NOT NULL')
     _expiry_reporting_index = models.Index('(company_id, expires_at) WHERE allocation_held')
-
     @api.depends('state', 'purchased_at', 'payment_obligation', 'payment_exception', 'order_status_uncertain')
     def _compute_report_counts(self):
         for offer in self:
@@ -93,3 +97,8 @@ class Offer(models.Model):
             offer.purchased_count = int(purchased)
             offer.resolved_count = int(resolved)
             offer.unresolved_count = int(not resolved)
+
+
+class Event(models.Model):
+    _inherit = 'gt.bis.event'
+    _reporting_event_index = models.Index('(company_id, bucket_id, event_datetime DESC)')
