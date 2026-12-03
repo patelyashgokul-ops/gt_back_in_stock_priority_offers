@@ -210,6 +210,49 @@ class ReportingCase(BisCase):
         self.assertEqual(report.untaxed_value, 0)
         self.assertEqual(report.purchased_count, 1)
 
+    def foreign_purchase(self, currency):
+        pricelist = self.env['product.pricelist'].create(dict(name='Synthetic historical currency pricing',
+            currency_id=currency.id, item_ids=[(0,0,dict(applied_on='1_product',
+                product_tmpl_id=self.product.product_tmpl_id.id, compute_price='fixed', fixed_price=100))]))
+        offer = self.offer(self.customer('foreign')); offer._rotate_token()
+        order = self.env['gt.bis.checkout.service']._accept(offer, self.site,
+            offer.customer_identity_snapshot, offer.token_digest, offer.partner_id, {'pricelist_id':pricelist.id})
+        self.process(self.payment(order))
+        return offer, order
+
+    def test_T321_T322_historical_currency(self):
+        currency = self.env['res.currency'].create(dict(name='XTS', symbol='T', rounding=0.01))
+        yesterday = fields.Date.today()-timedelta(days=1)
+        self.env['res.currency.rate'].create([
+            dict(currency_id=currency.id, company_id=self.a.id, name=yesterday, rate=0.5),
+            dict(currency_id=self.a.currency_id.id, company_id=self.a.id, name=yesterday, rate=1),
+            dict(currency_id=currency.id, company_id=self.a.id, name=fields.Date.today()+timedelta(days=1), rate=0.25)])
+        offer, order = self.foreign_purchase(currency)
+        data = self.dashboard(user=self.financial)['sales']
+        self.assertEqual(data['original'][0]['currency_id'], currency.id)
+        self.assertEqual(data['original'][0]['amount'], 100)
+        self.assertEqual(data['companies'][0]['amount'], 200)
+        self.assertFalse(data['missing_rate_companies'])
+
+    def test_T323_missing_rate_explicit(self):
+        currency = self.env['res.currency'].create(dict(name='XTS', symbol='T', rounding=0.01))
+        self.foreign_purchase(currency)
+        data = self.dashboard(user=self.financial)['sales']
+        self.assertEqual(data['original'][0]['amount'], 100)
+        self.assertEqual(data['missing_rate_companies'], [self.a.display_name])
+        self.assertFalse(data['companies'])
+
+    def test_T316_native_pricelist_discount(self):
+        pricelist = self.env['product.pricelist'].create(dict(name='Reporting native discount',
+            currency_id=self.a.currency_id.id, item_ids=[(0,0,dict(applied_on='1_product',
+                product_tmpl_id=self.product.product_tmpl_id.id, compute_price='percentage', percent_price=20))]))
+        offer = self.offer(self.customer('discount')); offer._rotate_token()
+        order = self.env['gt.bis.checkout.service']._accept(offer, self.site,
+            offer.customer_identity_snapshot, offer.token_digest, offer.partner_id, {'pricelist_id':pricelist.id})
+        self.process(self.payment(order))
+        self.assertEqual(order.order_line.price_subtotal, 20)
+        self.assertEqual(self.dashboard(user=self.financial)['sales']['original'][0]['amount'], 20)
+
     def test_T325_T351_financial_permissions(self):
         self.complete()
         self.assertIsNone(self.dashboard()['sales'])

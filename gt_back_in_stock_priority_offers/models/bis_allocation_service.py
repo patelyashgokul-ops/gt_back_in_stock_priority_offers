@@ -139,23 +139,39 @@ class AllocationBucket(models.Model):
             commitments += max(0.0, remaining - reserved)
             coverage[line.id] = remaining
         offers = self.env['gt.bis.offer'].search([('bucket_id', '=', self.id), ('allocation_held', '=', True)], order='id')
-        holds = 0.0
-        for offer in offers:
-            overlap = 0.0
-            line = offer.sale_order_line_id
-            if offer.sale_order_id.state == 'sale' and not line:
-                raise ValidationError('Confirmed offer order lacks a verified demand link; reconciliation required.')
-            if (line.id in coverage and line.order_id == offer.sale_order_id
-                    and line.order_id.partner_id == offer.partner_id
-                    and line.order_id.website_id == offer.website_id):
-                overlap = min(offer.allocated_qty, coverage[line.id])
-                coverage[line.id] -= overlap
-            holds += offer.allocated_qty - overlap
+        holds = self._logical_hold_quantities(offers, coverage)[self.id]
         uom = self.product_id.uom_id
         free, commitments, holds = (uom.round(v) for v in (free, commitments, holds))
         net = uom.round(free - commitments - holds)
         return dict(free=free, commitments=commitments, holds=holds,
                     allocatable=max(0.0, net), shortage=max(0.0, -net))
+
+    def _logical_hold_quantities(self, offers, coverage=None):
+        """Shared allocation/reporting overlap, with one unique native line per offer."""
+        self._require_internal()
+        result = {bucket.id: 0.0 for bucket in self}
+        if coverage is None:
+            coverage = {}
+            for offer in offers.filtered('allocation_held'):
+                line = offer.sale_order_line_id
+                if (line and line.order_id.state == 'sale' and line.company_id == offer.company_id
+                        and line.order_id.warehouse_id == offer.warehouse_id and line.product_id == offer.product_id):
+                    coverage[line.id] = max(0.0, line.product_uom_id._compute_quantity(
+                        line.product_uom_qty - line.qty_delivered, offer.product_id.uom_id, round=False))
+        else:
+            coverage = dict(coverage)
+        for offer in offers.filtered('allocation_held'):
+            if offer.bucket_id not in self:
+                raise AccessError('Offer outside the authorized stock scope.')
+            line, overlap = offer.sale_order_line_id, 0.0
+            if offer.sale_order_id.state == 'sale' and not line:
+                raise ValidationError('Confirmed offer order lacks a verified demand link; reconciliation required.')
+            if (line.id in coverage and line.order_id == offer.sale_order_id
+                    and line.order_id.partner_id == offer.partner_id and line.order_id.website_id == offer.website_id):
+                overlap = min(offer.allocated_qty, coverage[line.id])
+                coverage[line.id] -= overlap
+            result[offer.bucket_id.id] += offer.allocated_qty - overlap
+        return result
 
     def _eligible_waiters(self, limit=200):
         self._require_internal()
@@ -213,11 +229,16 @@ class AllocationBucket(models.Model):
         offers = self.env['gt.bis.offer'].search([('bucket_id', '=', self.id), ('allocation_held', '=', True)])
         if short:
             vals['shortage_offer_ids'] = [(6, 0, offers.ids)]
-        if short and not self.shortage_open:
+        if short:
             vals['shortage_open'] = True
-            self._event('stock_shortage_detected', 'Sellable stock no longer covers obligations.', quantity=result['shortage'])
+            if not self.shortage_open:
+                self._event('stock_shortage_detected', 'Sellable stock no longer covers obligations.', quantity=result['shortage'])
             user = self.shortage_manager_id or self.waitlist_ids.policy_id.sorted('id').shortage_manager_id[:1]
-            if user:
+            if not user:
+                user = self.env['res.users'].search([('active', '=', True), ('share', '=', False),
+                    ('company_ids', 'in', self.company_id.ids)], order='id').filtered(
+                        lambda u: u.has_group('gt_back_in_stock_priority_offers.group_manager'))[:1]
+            if user and not self.shortage_activity_id:
                 if not user.has_group('gt_back_in_stock_priority_offers.group_manager') or self.company_id not in user.company_ids:
                     raise ValidationError('Shortage activity requires a manager in this company.')
                 activity = self.env['mail.activity'].create(dict(

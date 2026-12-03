@@ -54,19 +54,8 @@ class Bucket(models.Model):
     _inherit = 'gt.bis.stock.bucket'
 
     def _report_hold_quantities(self, offers):
-        """Same per-line overlap rule as availability; no cross-UoM total."""
-        self._require_internal()
-        result = {bucket.id: 0.0 for bucket in self}
-        for offer in offers.filtered('allocation_held'):
-            if offer.bucket_id not in self:
-                raise AccessError('Offer outside the authorized stock scope.')
-            line = offer.sale_order_line_id
-            overlap = 0
-            if line and line.order_id.state == 'sale':
-                overlap = min(offer.allocated_qty, max(0, line.product_uom_id._compute_quantity(
-                    line.product_uom_qty - line.qty_delivered, offer.product_id.uom_id, round=False)))
-            result[offer.bucket_id.id] += offer.allocated_qty - overlap
-        return result
+        """Central accounting service, retaining product UoM boundaries."""
+        return self._logical_hold_quantities(offers)
 
     def action_recheck_availability(self):
         self.check_access('read')

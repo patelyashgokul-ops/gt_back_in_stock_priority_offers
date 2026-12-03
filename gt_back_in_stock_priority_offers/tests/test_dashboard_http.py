@@ -1,5 +1,7 @@
 """Actual Odoo 20 Chromium rendering; browser console errors fail natively."""
+from unittest.mock import patch
 from odoo.tests import HttpCase, tagged
+from odoo.tests.common import ChromeBrowser
 from .common import BisCase, BrowserCleanupMixin
 
 
@@ -7,9 +9,15 @@ from .common import BisCase, BrowserCleanupMixin
 class DashboardHttp(BrowserCleanupMixin, BisCase, HttpCase):
     def run_dashboard(self, code):
         action = self.env.ref('gt_back_in_stock_priority_offers.action_dashboard')
-        self.browser_js('/odoo/action-%s' % action.id, code,
-            ready="document.querySelector('.gt_bis_dashboard [data-kpi=waiting]')",
-            login=self.operator.login, timeout=90)
+        original = ChromeBrowser._wait_code_ok
+        def capture(browser, *args, **kw):
+            result = original(browser, *args, **kw)
+            browser.take_screenshot(prefix='phase05_').result(timeout=15)
+            return result
+        with patch.object(ChromeBrowser, '_wait_code_ok', capture):
+            self.browser_js('/odoo/action-%s' % action.id, code,
+                ready="document.querySelector('.gt_bis_dashboard [data-kpi=waiting]')",
+                login=self.operator.login, timeout=90)
 
     def test_T355_T358_empty_dashboard(self):
         self.run_dashboard("""
@@ -40,9 +48,10 @@ class DashboardHttp(BrowserCleanupMixin, BisCase, HttpCase):
         """)
 
     def test_T357_responsive(self):
+        self.browser_size = '390x844'
         self.run_dashboard("""
             const root = document.querySelector('.gt_bis_dashboard');
-            root.style.width = '390px';
+            if (root.scrollWidth > root.clientWidth + 1) throw new Error('Dashboard overflows the mobile viewport');
             if (root.querySelectorAll('form label').length < 7) throw new Error('Missing scope controls');
             if (getComputedStyle(root.querySelector('.bis_kpis')).display !== 'grid') throw new Error('KPI grid missing');
             const button = root.querySelector('[data-kpi=waiting]');

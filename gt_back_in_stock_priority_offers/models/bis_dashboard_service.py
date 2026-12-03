@@ -53,6 +53,8 @@ class Dashboard(models.AbstractModel):
         now = fields.Datetime.now()
         today = fields.Date.context_today(self)
         period = filters.get('period', 'last30')
+        if not isinstance(period, str):
+            raise ValidationError(_('Invalid reporting period.'))
         starts = {'today': today, 'last7': today - timedelta(days=6), 'last30': today - timedelta(days=29),
             'month': today.replace(day=1), 'last_month': today.replace(day=1) - relativedelta(months=1)}
         end = today + timedelta(days=1)
@@ -60,6 +62,8 @@ class Dashboard(models.AbstractModel):
             end = today.replace(day=1)
         if period == 'custom':
             try:
+                if any(not isinstance(filters.get(key), str) or len(filters[key]) != 10 for key in ('date_from', 'date_to')):
+                    raise ValueError()
                 start = fields.Date.to_date(filters['date_from'])
                 end = fields.Date.to_date(filters['date_to']) + timedelta(days=1)
                 if not start or start >= end:
@@ -88,7 +92,7 @@ class Dashboard(models.AbstractModel):
 
     @api.model
     def get_dashboard(self, filters=None):
-        domain, start, end, now = self._filters(filters or {})
+        domain, start, end, now = self._filters({} if filters is None else filters)
         Offer, Wait = self.env['gt.bis.offer'], self.env['gt.bis.waitlist']
         waiting = domain + [('eligible_for_allocation', '=', True)]
         eligible = domain + [('state', 'in', ['active', 'claimed']), ('expires_at', '>', now),
