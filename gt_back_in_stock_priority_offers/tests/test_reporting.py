@@ -255,15 +255,20 @@ class ReportingCase(BisCase):
         self.assertEqual(self.dashboard(user=self.financial)['sales']['original'][0]['amount'], 20)
 
     def test_T325_T351_financial_permissions(self):
-        self.complete()
+        offer, order = self.complete()
+        row = self.env['gt.bis.sales.report'].with_user(self.financial).search([('offer_id','=',offer.id)])
         self.assertIsNone(self.dashboard()['sales'])
         self.assertNotIn('sales', self.cards())
         with self.assertRaises(AccessError):
             self.env['gt.bis.dashboard'].with_user(self.operator)._sales([])
         with self.assertRaises(AccessError):
             self.env['gt.bis.sales.report'].with_user(self.operator).search([])
+        with self.assertRaises(AccessError):
+            row.with_user(self.operator).read(['untaxed_value'])
         self.manager.group_ids = [(4, self.env.ref('gt_back_in_stock_priority_offers.group_financial_reporting').id)]
         self.assertIsNone(self.dashboard(user=self.manager)['sales'])
+        with self.assertRaises(AccessError):
+            row.with_user(self.manager).read(['untaxed_value'])
 
     def test_T324_T346_T347_separate_companies(self):
         first, first_order = self.complete('company-a')
@@ -409,6 +414,11 @@ class ReportingCase(BisCase):
         self.assertTrue(offer.allocation_held)
         self.assertTrue(offer.payment_exception)
         self.assertEqual(len(incident.exists()), 1)
+        with self.assertRaises(AccessError):
+            incident.with_user(self.manager).write({'business_status':'resolved'})
+        offer.payment_activity_id.action_feedback(feedback='Review completed; financial facts remain unresolved.')
+        self.assertTrue(incident.exists())
+        incident.with_user(self.manager).action_safe_recheck()
         self.assertFalse(self.bucket._release_offer(offer, 'cancelled'))
         event = self.env['gt.bis.event'].search([('offer_id','=',offer.id),('event_type','=','payment_exception')],limit=1)
         self.assertIn('Retain financial hold', event.reason)
@@ -448,3 +458,9 @@ class ReportingCase(BisCase):
         self.assertEqual(data['period_start'],datetime(2026,12,2,18,30))
         self.assertEqual(data['period_end'],datetime(2026,12,3,18,30))
         self.assertEqual(data['cards'][0]['action']['context']['tz'],'Asia/Calcutta')
+
+    def test_T330_incompatible_uom_rejected(self):
+        other = self.env.ref('uom.product_uom_kgm')
+        self.invalid(lambda:self.product.write({'uom_id':other.id}))
+        self.customer('unit',requested_qty=2)
+        self.assertEqual(self.dashboard()['demand'][0]['uom'],self.env.ref('uom.product_uom_unit').display_name)
