@@ -94,15 +94,15 @@ class Website(models.Model):
             if release.version_info[0] != 20 or not IMPLEMENTATION_REVISION:
                 raise UserError('Verified checkout implementation required.')
             return True
-        return self.env['gt.bis.stock.bucket']._assert_production_ready()
+        return self.env['gt.bis.stock.bucket']._assert_production_ready(self)
 
 
 class Bucket(models.Model):
     _inherit = 'gt.bis.stock.bucket'
 
     @api.model
-    def _assert_production_ready(self):
-        site = self.env.website.sudo()
+    def _assert_production_ready(self, website=None):
+        site = (website or self.env.website).sudo()
         if not site.bis_production_enabled:
             raise UserError('Priority production activation has not been explicitly authorized.')
         site._bis_operational_check()

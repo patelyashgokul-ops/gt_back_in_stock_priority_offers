@@ -1,4 +1,14 @@
 <odoo>
+    <record id="policy_bis_activation" model="ir.ui.view">
+        <field name="name">policy.priority.activation</field><field name="model">gt.bis.policy</field>
+        <field name="inherit_id" ref="policy_form"/>
+        <field name="arch" type="xml"><xpath expr="//sheet" position="inside">
+            <group groups="gt_back_in_stock_priority_offers.group_manager">
+                <button type="object" name="action_enable_allocations" string="Enable verified allocations" invisible="automation_enabled"/>
+                <button type="object" name="action_stop_allocations" string="Stop new allocations" invisible="not automation_enabled"/>
+            </group>
+        </xpath></field>
+    </record>
     <record id="website_bis_activation" model="ir.ui.view">
         <field name="name">website.priority.activation</field><field name="model">website</field>
         <field name="inherit_id" ref="website.view_website_form"/>

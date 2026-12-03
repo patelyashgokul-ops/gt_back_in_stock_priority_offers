@@ -16,7 +16,7 @@ class Website(models.Model):
 
     def _bis_ready(self):
         self.ensure_one()
-        self.env['gt.bis.stock.bucket']._assert_production_ready()
+        self.env['gt.bis.stock.bucket']._assert_production_ready(self)
         if not self.sudo().bis_registration_enabled:
             raise UserError('Priority registration is unavailable.')
 

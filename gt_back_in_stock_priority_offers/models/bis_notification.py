@@ -269,7 +269,7 @@ class Allocation(models.Model):
             self.env['gt.bis.website.service']._audit('token_revoked', offer.waitlist_id, offer)
         if released and target == 'expired':
             try:
-                self._assert_production_ready()
+                offer.website_id._bis_existing_ready()
             except UserError:
                 return released
             self.env['gt.bis.notification']._prepare('offer_expired', offer=offer)
@@ -277,11 +277,11 @@ class Allocation(models.Model):
 
     def _allocate(self, *args, **kwargs):
         issued = super()._allocate(*args, **kwargs)
-        try:
-            self._assert_production_ready()
-        except UserError:
-            return issued
         for offer in issued:
+            try:
+                self._assert_production_ready(offer.website_id)
+            except UserError:
+                continue
             self.env['gt.bis.notification']._prepare('offer_invitation', offer=offer)
         return issued
 
