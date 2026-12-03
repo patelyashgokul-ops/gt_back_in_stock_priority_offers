@@ -98,6 +98,13 @@ class Offer(models.Model):
             internal(self)._checkout_write({'payment_obligation': True, 'expiry_blocked': True})
             return
         if transactions and all(t.state in ('cancel', 'error') for t in transactions):
+            if self.payment_exception_kind == 'payment_pending':
+                internal(self)._checkout_write({'payment_exception': False, 'payment_exception_kind': False})
+                internal(order).write({'gt_bis_exception_status': False})
+                if self.payment_activity_id:
+                    self.payment_activity_id.action_feedback(feedback='All native payment attempts definitively failed or cancelled.')
+                    internal(self)._checkout_write({'payment_activity_id': False})
+                self.bucket_id._event('exception_resolved', 'Overdue payment review resolved by definitive native failure/cancellation.', self)
             internal(self)._checkout_write({'payment_obligation': False, 'expiry_blocked': False})
             if self.state == 'payment_pending' and not self.payment_exception:
                 internal(self)._checkout_write({'state': 'claimed'})

@@ -99,3 +99,22 @@ class HostedGateway(BisCase, HttpCase):
         self.assertEqual(order, self.env['gt.bis.checkout.service']._accept(offer, self.site,
             offer.customer_identity_snapshot, offer.token_digest, self.partner, {}))
 
+    def test_signed_cancel_expired_releases(self):
+        from datetime import timedelta
+        offer, order, tx = self.attempt()
+        with patch.object(fields.Datetime, 'now', return_value=offer.expires_at + timedelta(seconds=1)):
+            self.notification(tx, 890)
+        self.assertEqual(tx.state, 'cancel')
+        self.assertEqual(offer.state, 'expired')
+        self.assertFalse(offer.allocation_held)
+
+    def test_conflicting_charge_reference_is_visible(self):
+        offer, order, tx = self.attempt()
+        self.notification(tx, 790)
+        self.notification(tx, 190, brq_transactions='different-synthetic-charge')
+        self.assertEqual(tx.state, 'done')
+        self.assertEqual(tx.gt_bis_original_provider_reference, 'synthetic-charge')
+        self.assertTrue(order.gt_bis_financial_exception)
+        self.assertEqual(offer.payment_exception_kind, 'conflicting_payment')
+        self.assertNotEqual(order.state, 'sale')
+
