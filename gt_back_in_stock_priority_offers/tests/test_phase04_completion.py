@@ -178,3 +178,16 @@ class CompletionHttp(BrowserCleanupMixin, BisCase, HttpCase):
         self.assertLessEqual(sum(order.order_line.mapped('product_uom_qty')), 1)
         self.assertNotIn('error', result)
 
+    def test_T209_express_protection(self):
+        self.stock()
+        self.url_open('/shop/cart/add', data=json.dumps(dict(jsonrpc='2.0', method='call',
+            params=dict(product_template_id=self.product.product_tmpl_id.id,
+                        product_id=self.product.id, quantity=2))), headers={'Content-Type': 'application/json'})
+        offer = self.offer()
+        result = self.url_open('/shop/express_checkout', data=json.dumps(dict(jsonrpc='2.0', method='call',
+            params=dict(billing_address={'name': 'Guest', 'email': 'guest@example.test', 'country_code': 'BE'}))),
+            headers={'Content-Type': 'application/json'}).json()
+        self.assertIn('error', result)
+        self.assertTrue(offer.allocation_held)
+        self.assertFalse(self.env['payment.transaction'].search([('sale_order_ids.website_id', '=', self.site.id)]))
+

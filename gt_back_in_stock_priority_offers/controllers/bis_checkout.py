@@ -125,6 +125,28 @@ class ProtectedCart(Cart):
 
 
 class PriorityOrderConfirmation(WebsiteSale):
+    def _get_shop_payment_values(self, order, **kwargs):
+        values = super()._get_shop_payment_values(order, **kwargs)
+        if order._bis_buckets():
+            methods = values.get('payment_methods_sudo')
+            if methods is not None:
+                values['payment_methods_sudo'] = methods.filtered(lambda m:
+                    m.provider_id.code == 'buckaroo' or
+                    (m.provider_id.code == 'demo' and not m.provider_id.is_live))
+            if 'tokens_sudo' in values:
+                values['tokens_sudo'] = values['tokens_sudo'].browse()
+        return values
+
+    @http.route()
+    def process_express_checkout(self, billing_address, shipping_address=None, shipping_option=None, **kwargs):
+        order = request.cart
+        if order.gt_bis_offer_id:
+            raise ValidationError(_('Please use the standard priority checkout.'))
+        if order:
+            order._bis_validate()
+        return super().process_express_checkout(billing_address, shipping_address=shipping_address,
+                                               shipping_option=shipping_option, **kwargs)
+
     @http.route()
     def shop_payment_confirmation(self, **post):
         order = request.env['sale.order'].sudo().browse(request.session.get('sale_last_order_id') or []).exists()
