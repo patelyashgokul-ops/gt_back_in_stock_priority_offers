@@ -170,4 +170,9 @@ class Challenge(models.Model):
         for model, domain in [('gt.bis.identity.challenge', [('expires_at', '<', now - timedelta(days=1))]),
                               ('gt.bis.rate.limit', [('expires_at', '<', now)])]:
             records = self.env[model].search(domain, limit=min(limit, 500))
+            if model == 'gt.bis.identity.challenge':
+                self.env['gt.bis.notification'].search([
+                    ('challenge_id', 'in', records.ids),
+                    ('notification_type', '=', 'identity_verification'),
+                ])._service_write({'recipient': 'erased@example.invalid'})
             models.Model.unlink(records)

@@ -492,9 +492,16 @@ class CustomerExperience(BisCase, MockSmtplibCase):
     def test_cleanup_bounded(self):
         c, selector, code = self.challenge()
         before = self.env['gt.bis.identity.challenge'].search_count([])
+        before_ids = set(self.env['gt.bis.identity.challenge'].search([]).ids)
+        notifications = self.env['gt.bis.notification'].search([('notification_type', '=', 'identity_verification')])
+        links = {n.id: n.challenge_id.id for n in notifications}
         with patch.object(fields.Datetime, 'now', return_value=c.expires_at + timedelta(days=2)):
             self.env['gt.bis.identity.challenge']._cleanup(limit=1)
         self.assertEqual(self.env['gt.bis.identity.challenge'].search_count([]), before - 1)
+        deleted_ids = before_ids - set(self.env['gt.bis.identity.challenge'].search([]).ids)
+        scrubbed = notifications.filtered(lambda n: links[n.id] in deleted_ids)
+        self.assertTrue(scrubbed)
+        self.assertTrue(all(n.recipient == 'erased@example.invalid' for n in scrubbed))
 
     def test_offer_publication_revalidated(self):
         o = self.offer()
