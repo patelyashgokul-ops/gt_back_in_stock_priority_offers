@@ -264,6 +264,47 @@ class ReportingCase(BisCase):
         self.manager.group_ids = [(4, self.env.ref('gt_back_in_stock_priority_offers.group_financial_reporting').id)]
         self.assertIsNone(self.dashboard(user=self.manager)['sales'])
 
+    def test_T324_T346_T347_separate_companies(self):
+        first, first_order = self.complete('company-a')
+        second_currency = self.env.ref('base.USD') if self.a.currency_id != self.env.ref('base.USD') else self.env.ref('base.EUR')
+        self.b.currency_id = second_currency
+        self.siteb.domain = 'https://reporting-b.example.test'
+        policy = self.make_policy(company_id=self.b.id, website_id=self.siteb.id)
+        scoped = self.env['gt.bis.stock.bucket'].with_company(self.b)
+        bucket = scoped._get_or_create(self.b,self.wb,self.product)
+        self.env['stock.quant']._update_available_quantity(self.product,self.wb.lot_stock_id,2)
+        email = 'company-b@example.invalid'
+        partner = self.env['res.partner'].create(dict(name='Synthetic B customer',email=email))
+        waiter = self.registration(company_id=self.b.id,website_id=self.siteb.id,warehouse_id=self.wb.id,
+            policy_id=policy.id,bucket_id=bucket.id,email=email,customer_identity_key=email,partner_id=partner.id)
+        offer = self.offer(waiter); offer._rotate_token()
+        pricelist = self.env['product.pricelist'].create(dict(name='Company B price',currency_id=second_currency.id,
+            company_id=self.b.id,item_ids=[(0,0,dict(applied_on='1_product',product_tmpl_id=self.product.product_tmpl_id.id,compute_price='fixed',fixed_price=100))]))
+        order = self.env['gt.bis.checkout.service'].with_company(self.b)._accept(offer,self.siteb,
+            email,offer.token_digest,partner,{'pricelist_id':pricelist.id})
+        provider = self.env['payment.provider'].with_company(self.b).create(dict(name='Synthetic B demo',code='demo',
+            company_id=self.b.id,active=True,is_live=False,payment_method_ids=[(6,0,self.method.ids)]))
+        tx = self.env['payment.transaction'].with_company(self.b).create(dict(provider_id=provider.id,
+            payment_method_id=self.method.id,amount=order.amount_total,currency_id=order.currency_id.id,
+            partner_id=partner.id,operation='online_direct',sale_order_ids=[(6,0,order.ids)]))
+        self.process(tx)
+        self.assertEqual(offer.state,'purchased')
+        # Native allowed-company context and reporting grant are independent.
+        self.financial.company_ids = [(4,self.b.id)]
+        dashboard = self.env['gt.bis.dashboard'].with_user(self.financial).with_context(allowed_company_ids=[self.a.id,self.b.id])
+        data = dashboard.get_dashboard({'product_id':self.product.id})
+        self.assertEqual(len(data['sales']['companies']),2)
+        self.assertEqual({r['company_id'] for r in data['sales']['companies']},{self.a.id,self.b.id})
+        self.assertEqual({r['currency_id'] for r in data['sales']['companies']},{self.a.currency_id.id,second_currency.id})
+        self.assertEqual(self.dashboard(user=self.financial)['sales']['original'][0]['company_id'],self.a.id)
+        self.operator.group_ids = [(4,self.env.ref('base.group_allow_export').id)]
+        rows = self.env['gt.bis.offer'].with_user(self.operator).search([('product_id','=',self.product.id)])
+        self.assertEqual(rows,first.with_user(self.operator))
+        exported = rows.export_data(['company_id/name','name'])
+        self.assertEqual(len(exported['datas']),1)
+        with self.assertRaises(AccessError):
+            offer.with_user(self.operator).read(['name'])
+
     def test_T326_T329_variant_demand_oldest(self):
         oldest = fields.Datetime.now()-timedelta(days=12)
         self.customer(1, registered_at=oldest, requested_qty=3)

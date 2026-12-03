@@ -68,6 +68,7 @@ class ReportingPerformance(BisCase):
             result['measurements'][name] = dict(seconds=time.perf_counter()-start, queries=env.cr.sql_log_count-query_start)
             return value
         dashboard = env['gt.bis.dashboard'].with_user(self.operator)
+        env.invalidate_all()
         measure('dashboard_initial', lambda:dashboard.get_dashboard({}))
         measure('dashboard_filter', lambda:dashboard.get_dashboard({'website_id':self.site.id}))
         measure('product_demand', lambda:env['gt.bis.waitlist']._read_group([('eligible_for_allocation','=',True)], ['product_id'], ['requested_qty:sum','__count'], order='requested_qty:sum desc',limit=100))

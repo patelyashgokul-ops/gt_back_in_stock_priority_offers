@@ -73,7 +73,7 @@ class Offer(models.Model):
         # No production issuance entry point. Superuser creation exists solely for
         # migrations and internal transaction fixtures, never for RPC users.
         if not self.env.su:
-            raise AccessError('Offer issuance is disabled in Phase 1.')
+            raise AccessError('Offer issuance requires the authorized allocation service.')
         vals_list = [dict(v, customer_identity_snapshot=self.env['gt.bis.waitlist'].browse(v['waitlist_id']).customer_identity_key) for v in vals_list]
         for vals in vals_list:
             policy = self.env['gt.bis.policy'].browse(vals.get('policy_id'))
@@ -163,7 +163,7 @@ class Offer(models.Model):
         if target not in TRANSITIONS.get(self.state, set()):
             raise ValidationError('Invalid lifecycle transition.')
         if target == 'purchased':
-            raise ValidationError('Purchase completion awaits protected checkout integration.')
+            raise ValidationError('Purchase completion requires the protected checkout service.')
         if target in ('expired', 'declined', 'cancelled'):
             return self.bucket_id._release_offer(self, target)
         vals = {'state':target, 'allocation_held':target not in TERMINAL}
