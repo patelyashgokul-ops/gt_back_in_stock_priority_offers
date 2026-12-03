@@ -1,0 +1,167 @@
+"""Purchase lifecycle, conservative reconciliation and manager review."""
+from datetime import timedelta
+
+from odoo import api, fields, models
+from odoo.exceptions import AccessError, ValidationError
+
+from .bis_checkout_service import authorized, internal
+
+
+class Offer(models.Model):
+    _inherit = 'gt.bis.offer'
+
+    payment_started_at = fields.Datetime(readonly=True)
+    last_payment_reconciled_at = fields.Datetime(readonly=True)
+    payment_exception = fields.Char(readonly=True)
+    payment_activity_id = fields.Many2one('mail.activity', readonly=True)
+    payment_transaction_ids = fields.One2many('payment.transaction', 'gt_bis_offer_id', readonly=True)
+
+    def _checkout_write(self, vals):
+        if not authorized(self):
+            raise AccessError('Checkout authority required.')
+        allowed = {'state', 'allocation_held', 'purchased_at', 'payment_obligation', 'expiry_blocked',
+                   'token_digest', 'token_consumed_at', 'token_revoked_at', 'failure_reason',
+                   'expired_at', 'declined_at', 'cancelled_at', 'payment_started_at',
+                   'last_payment_reconciled_at', 'payment_exception', 'payment_activity_id'}
+        if set(vals) - allowed:
+            raise ValidationError('Immutable purchase scope.')
+        return models.Model.write(self, vals)
+
+    def _payment_exception(self, reason):
+        self.bucket_id._require_internal()
+        self.ensure_one()
+        self.bucket_id._lock()
+        values = dict(payment_exception=reason, last_payment_reconciled_at=fields.Datetime.now())
+        if self.allocation_held:
+            values.update(payment_obligation=True, expiry_blocked=True)
+        if self.payment_exception != reason:
+            self.bucket_id._event('payment_exception', reason, self)
+        user = self.policy_id.shortage_manager_id
+        if user and not self.payment_activity_id:
+            activity = self.env['mail.activity'].create(dict(
+                res_model_id=self.env['ir.model']._get_id(self._name), res_id=self.id,
+                activity_type_id=self.env.ref('mail.mail_activity_data_todo').id,
+                user_id=user.id, summary='Priority purchase requires reconciliation', note=reason))
+            values['payment_activity_id'] = activity.id
+        internal(self)._checkout_write(values)
+        if self.sale_order_id:
+            internal(self.sale_order_id).write({'gt_bis_exception_status': reason})
+
+    def action_recheck_purchase(self):
+        self.check_access('read')
+        if not self.env.user.has_group('gt_back_in_stock_priority_offers.group_manager'):
+            raise AccessError('Priority manager required.')
+        for offer in self:
+            offer.sudo().with_company(offer.company_id)._reconcile_purchase()
+        return True
+
+    def _reconcile_purchase(self):
+        self.bucket_id._lock()
+        self.ensure_one()
+        order = self.sale_order_id
+        if not order:
+            return
+        transactions = order.transaction_ids.filtered(lambda t: t.operation != 'refund')
+        positive = transactions.filtered(lambda t: t.state in ('authorized', 'done'))
+        internal(self)._checkout_write({'last_payment_reconciled_at': fields.Datetime.now()})
+        if not self.allocation_held and self.state != 'purchased' and positive:
+            self._payment_exception('Late successful payment after allocation release. Review standard financial reconciliation.')
+            return
+        if self.state == 'purchased':
+            return
+        if order.state == 'sale':
+            try:
+                with self.env.cr.savepoint():
+                    order._bis_finalize()
+            except (ValidationError, AccessError):
+                self._payment_exception('Confirmed order could not transfer its logical hold. Review payment, identity and native demand.')
+            return
+        if positive.filtered(lambda t: t.state == 'done'):
+            # Run the standard payment post-processing, never fabricate order/payment states.
+            positive.filtered(lambda t: t.state == 'done')._post_process_with_lock()
+            return
+        unresolved = transactions.filtered(lambda t: t.state in ('draft', 'pending', 'authorized'))
+        if unresolved:
+            internal(self)._checkout_write({'payment_obligation': True, 'expiry_blocked': True})
+            if self.payment_started_at and fields.Datetime.now() > self.payment_started_at + timedelta(minutes=30):
+                self._payment_exception('Payment remains unresolved. Review the standard transaction; do not release inventory on timeout.')
+            return
+        if transactions and all(t.state in ('cancel', 'error') for t in transactions):
+            internal(self)._checkout_write({'payment_obligation': False, 'expiry_blocked': False})
+            if self.state == 'payment_pending' and not self.payment_exception:
+                internal(self)._checkout_write({'state': 'claimed'})
+        if fields.Datetime.now() >= self.expires_at:
+            self.bucket_id._release_offer(self)
+
+
+class Bucket(models.Model):
+    _inherit = 'gt.bis.stock.bucket'
+
+    def _release_offer(self, offer, target='expired', now=None):
+        self._lock()
+        order = offer.sale_order_id
+        if not order or order.gt_bis_offer_id != offer:
+            return super()._release_offer(offer, target=target, now=now)
+        now = now or fields.Datetime.now()
+        if (target not in ('expired', 'declined', 'cancelled') or not offer.allocation_held
+                or offer.state not in ('active', 'claimed', 'payment_pending')
+                or (target == 'expired' and now < offer.expires_at)):
+            return False
+        # Draft transactions count as obligations. No timeout-based inference.
+        txs = order.transaction_ids.filtered(lambda t: t.operation != 'refund')
+        if (order.state not in ('draft', 'sent', 'cancel') or offer.payment_exception
+                or offer.order_status_uncertain or txs.filtered(lambda t: t.state not in ('cancel', 'error'))):
+            internal(offer)._checkout_write({'expiry_blocked': True})
+            return False
+        if order.state != 'cancel':
+            order.action_cancel()
+        if order.state != 'cancel' or order.order_line.move_ids.filtered(lambda m: m.state not in ('cancel', 'done')):
+            raise ValidationError('Order demand still exists; retain allocation.')
+        previous = offer.state
+        internal(offer)._checkout_write(dict(state=target, allocation_held=False, payment_obligation=False,
+            expiry_blocked=False, token_digest=False, token_revoked_at=now, **{target + '_at': now}))
+        offer.waitlist_id._service_write({'state': target})
+        self._event('allocation_released', 'Draft order safely cancelled after payment obligation checks.',
+                    offer, offer.allocated_qty, previous, target)
+        return True
+
+
+class Reconciliation(models.AbstractModel):
+    _name = 'gt.bis.payment.service'
+    _description = 'Standard order and payment reconciliation'
+
+    @api.model
+    def _reconcile(self, limit=50):
+        if not self.env.su:
+            raise AccessError('Internal reconciliation service required.')
+        offers = self.env['gt.bis.offer'].search([
+            ('company_id', 'in', self.env.companies.ids), ('sale_order_id', '!=', False),
+            '|', ('allocation_held', '=', True), ('payment_exception', '!=', False)],
+            order='last_payment_reconciled_at asc nulls first, id', limit=min(max(limit, 1), 50))
+        # All scopes before any individual order operation; deterministic order.
+        offers.bucket_id._lock()
+        for offer in offers:
+            offer._reconcile_purchase()
+        holds = self.env['gt.bis.checkout.hold'].search([
+            ('active', '=', True), ('company_id', 'in', self.env.companies.ids)],
+            order='expires_at, id', limit=min(max(limit, 1), 50))
+        # Separate scheduler batches keep scope ordering clear.
+        if not offers:
+            holds.bucket_id._lock()
+            holds._release_resolved()
+        return len(offers)
+
+    @api.model
+    def _cron_reconcile(self):
+        identity = self.env.ref('gt_back_in_stock_priority_offers.user_bis_scheduler')
+        if self.env.uid != identity.id:
+            raise AccessError('Restricted scheduler identity required.')
+        return self.sudo()._reconcile()
+
+
+class Event(models.Model):
+    _inherit = 'gt.bis.event'
+    event_type = fields.Selection(selection_add=[('purchase_completed', 'Purchase completed'),
+        ('payment_exception', 'Payment exception'), ('purchase_cancelled', 'Subsequent order cancellation')],
+        ondelete={'purchase_completed': 'cascade', 'payment_exception': 'cascade', 'purchase_cancelled': 'cascade'})
+

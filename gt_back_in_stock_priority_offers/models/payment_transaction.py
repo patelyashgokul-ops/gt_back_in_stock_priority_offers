@@ -1,0 +1,98 @@
+from odoo import api, fields, models
+from odoo.exceptions import AccessError, ValidationError
+
+from .bis_checkout_service import internal
+
+
+class PaymentTransaction(models.Model):
+    _inherit = 'payment.transaction'
+
+    gt_bis_offer_id = fields.Many2one('gt.bis.offer', readonly=True, copy=False, index=True)
+    gt_bis_order_id = fields.Many2one('sale.order', readonly=True, copy=False, index=True)
+    gt_bis_started_at = fields.Datetime(readonly=True, copy=False)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        prepared = []
+        for original in vals_list:
+            vals = dict(original)
+            if any(k.startswith('gt_bis_') for k in vals):
+                raise AccessError('Payment linkage is server derived.')
+            ids = self._fields['sale_order_ids'].convert_to_cache(vals.get('sale_order_ids', []), self.browse())
+            orders = self.env['sale.order'].sudo().browse(ids)
+            protected = orders.filtered(lambda o: o.website_id and o._bis_buckets())
+            if protected and vals.get('operation') not in ('refund', 'validation'):
+                if not self.env.su or len(orders) != 1:
+                    raise AccessError('Protected website payments require one authorized order.')
+                order = protected
+                provider = self.env['payment.provider'].browse(vals.get('provider_id'))
+                # The demo adapter never performs a network charge. No production provider
+                # is certified yet; accepting one here would hold bucket locks over its API.
+                if provider.code != 'demo' or provider.state != 'test':
+                    raise ValidationError('This payment method is not verified for protected inventory checkout.')
+                if (vals.get('currency_id') != order.currency_id.id
+                        or order.currency_id.compare_amounts(vals.get('amount', 0), order.amount_total)
+                        or provider.company_id != order.company_id
+                        or vals.get('partner_id') != order.partner_invoice_id.id):
+                    raise ValidationError('Payment amount, currency, company and billing customer must match the order.')
+                order._bis_prepare_payment()
+                vals.update(gt_bis_order_id=order.id, gt_bis_offer_id=order.gt_bis_offer_id.id,
+                            gt_bis_started_at=fields.Datetime.now())
+                if order.gt_bis_offer_id:
+                    internal(order.gt_bis_offer_id)._checkout_write({'payment_started_at': vals['gt_bis_started_at']})
+            prepared.append(vals)
+        return super().create(prepared)
+
+    def write(self, vals):
+        if any(k.startswith('gt_bis_') for k in vals):
+            raise AccessError('Protected payment linkage is immutable.')
+        if self.sudo().filtered('gt_bis_order_id') and {
+                'amount', 'currency_id', 'company_id', 'partner_id', 'sale_order_ids', 'provider_id', 'operation'} & vals.keys():
+            raise AccessError('A protected payment attempt cannot be reassigned or repriced.')
+        return super().write(vals)
+
+    def _bis_matches_order(self, order):
+        self.ensure_one()
+        return bool(self.gt_bis_order_id == order and self.sale_order_ids == order
+            and self.gt_bis_offer_id == order.gt_bis_offer_id
+            and self.company_id == order.company_id and self.currency_id == order.currency_id
+            and self.partner_id == order.partner_invoice_id
+            and not order.currency_id.compare_amounts(self.amount, order.amount_total)
+            and (not order.gt_bis_offer_id or self.gt_bis_started_at < order.gt_bis_offer_id.expires_at))
+
+    def _check_amount_and_confirm_order(self):
+        ordinary = self.filtered(lambda t: not t.gt_bis_order_id)
+        confirmed = super(PaymentTransaction, ordinary)._check_amount_and_confirm_order()
+        for tx in self - ordinary:
+            order = tx.gt_bis_order_id.sudo()
+            order._bis_buckets()._lock()
+            if tx.state == 'authorized':
+                # Native sale treats authorization as sufficient; this MVP requires capture.
+                continue
+            try:
+                with self.env.cr.savepoint():
+                    if tx.state != 'done' or not tx._bis_matches_order(order):
+                        raise ValidationError('Payment does not match the protected order.')
+                    order._bis_validate(confirming=True)
+                    confirmed |= super(PaymentTransaction, tx)._check_amount_and_confirm_order()
+                    if order.state != 'sale':
+                        raise ValidationError('Standard order confirmation did not complete.')
+            except (ValidationError, AccessError):
+                # Financial fact was established before this savepoint; retain it.
+                # Serialization and all database/programming errors propagate to native retry.
+                if tx.gt_bis_offer_id:
+                    tx.gt_bis_offer_id.sudo()._payment_exception(
+                        'Successful payment could not complete the protected order. Review stock, identity, original expiry and native demand.')
+                else:
+                    internal(order).write({'gt_bis_exception_status': 'Payment recorded; protected stock or order confirmation requires review.'})
+        return confirmed
+
+    def _post_process(self):
+        result = super()._post_process()
+        for offer in self.sudo().gt_bis_offer_id.filtered(lambda o: o.state != 'purchased'):
+            # Avoid recursive done post-processing; it has already run above.
+            txs = offer.sale_order_id.transaction_ids.filtered(lambda t: t.operation != 'refund')
+            if not txs.filtered(lambda t: t.state == 'done'):
+                offer._reconcile_purchase()
+        return result
+
