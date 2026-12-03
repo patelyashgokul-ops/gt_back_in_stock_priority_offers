@@ -78,6 +78,7 @@ class PriorityStock(http.Controller):
                 raise AccessError(_('Offer unavailable.'))
             request.session['bis_offer_authorized'] = dict(id=offer.id, digest=pending['digest'],
                 identity=challenge.email_normalized, until=str(fields.Datetime.now() + timedelta(minutes=15)))
+            env['gt.bis.website.service']._audit('identity_verified', offer.waitlist_id, offer)
             env['gt.bis.website.service']._audit('offer_access_authorized', offer.waitlist_id, offer)
             return request.redirect('/priority-stock/offer', code=303)
         except (AccessError, ValidationError, UserError):

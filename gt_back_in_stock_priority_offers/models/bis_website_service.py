@@ -128,6 +128,12 @@ class Offer(models.Model):
         self.bucket_id._lock()
         return super()._rotate_token()
 
+    def _revoke_token(self):
+        self.bucket_id._lock()
+        result = super()._revoke_token()
+        self.env['gt.bis.website.service']._audit('token_revoked', self.waitlist_id, self)
+        return result
+
 
 class Service(models.AbstractModel):
     _name = 'gt.bis.website.service'

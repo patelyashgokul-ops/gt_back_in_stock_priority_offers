@@ -14,6 +14,12 @@
         form.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = true; });
         form.setAttribute('aria-busy', 'true');
     }));
+    document.querySelectorAll('time[datetime]').forEach(time => {
+        const value = new Date(time.dateTime);
+        if (!Number.isNaN(value.getTime())) {
+            time.textContent = value.toLocaleString(undefined, { timeZoneName: 'short' });
+        }
+    });
     document.querySelectorAll('[data-expires]').forEach(timer => {
         const expires = Date.parse(timer.dataset.expires);
         const server = Date.parse(timer.dataset.serverNow);
