@@ -38,8 +38,11 @@ class PaymentTransaction(models.Model):
                 # Hosted Buckaroo rendering only signs a local HTML form. The
                 # browser contacts the provider after this request commits. Token,
                 # direct API and validation flows are deliberately unsupported.
-                demo = provider.code == 'demo' and not provider.is_live
-                hosted = (provider.code == 'buckaroo' and vals.get('operation') == 'online_redirect'
+                production = order.website_id.sudo().bis_existing_enabled
+                demo = provider.code == 'demo' and not provider.is_live and not production
+                hosted = (provider.code == 'buckaroo' and provider.is_live
+                          and (not production or provider == order.website_id.sudo().bis_payment_provider_id)
+                          and vals.get('operation') == 'online_redirect'
                           and not vals.get('token_id') and not vals.get('tokenize'))
                 if not provider.active or not (demo or hosted):
                     raise ValidationError('This payment method is not verified for protected inventory checkout.')
