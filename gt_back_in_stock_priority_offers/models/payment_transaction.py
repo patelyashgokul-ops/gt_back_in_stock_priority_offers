@@ -88,7 +88,10 @@ class PaymentTransaction(models.Model):
         if self.gt_bis_order_id and self.provider_code == 'buckaroo' and self.provider_reference:
             if not self.gt_bis_original_provider_reference:
                 models.Model.write(self.sudo(), {'gt_bis_original_provider_reference': previous_reference or self.provider_reference})
-            if previous_reference and previous_reference != self.provider_reference:
+            incoming_references = str(payment_data.get('brq_transactions') or '').split(',')
+            if ((previous_reference and previous_reference != self.provider_reference)
+                    or (incoming_references[0] and self.gt_bis_original_provider_reference != incoming_references[0])
+                    or len(incoming_references) > 1):
                 reason = 'Conflicting gateway transaction references for one payment attempt; standard financial reconciliation is required.'
                 internal(self.gt_bis_order_id.sudo()).write(dict(gt_bis_financial_exception=True,
                                                                gt_bis_exception_status=reason))

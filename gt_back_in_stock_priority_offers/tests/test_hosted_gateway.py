@@ -126,3 +126,13 @@ class HostedGateway(BisCase, HttpCase):
         self.assertTrue(offer.payment_obligation)
         self.assertTrue(offer.allocation_held)
 
+    def test_conflict_after_purchase_preserves_history(self):
+        offer, order, tx = self.attempt()
+        self.notification(tx, 190)
+        self.notification(tx, 190, brq_transactions='different-later-charge')
+        self.assertTrue(order.gt_bis_financial_exception)
+        self.assertEqual(offer.state, 'purchased')
+        self.assertEqual(offer.payment_exception_kind, 'conflicting_payment')
+        self.assertEqual(self.env['gt.bis.event'].search_count([
+            ('offer_id', '=', offer.id), ('event_type', '=', 'purchase_completed')]), 1)
+

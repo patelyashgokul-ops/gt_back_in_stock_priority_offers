@@ -77,6 +77,19 @@ class CompletionModels(BisCase, MockSmtplibCase):
         self.assertEqual(order.amount_total, 25)
         self.invalid(lambda: order.action_confirm())
 
+    def test_confirmed_ordinary_demand_cannot_bypass_checkout(self):
+        order = self.ordinary_order(1)
+        self.process(self.payment(order))
+        self.assertEqual(order.state, 'sale')
+        self.invalid(lambda: order.order_line.write({'product_uom_qty': 10}), AccessError)
+        self.invalid(lambda: self.env['sale.order.line'].create(dict(order_id=order.id,
+            product_id=self.product.id, product_uom_qty=10)), AccessError)
+        manual = self.env['sale.order'].create(dict(partner_id=self.partner.id,
+            warehouse_id=self.wa.id, order_line=[(0, 0, dict(product_id=self.product.id, product_uom_qty=1))]))
+        manual.action_confirm()
+        manual.order_line.product_uom_qty = 2
+        self.assertEqual(manual.order_line.product_uom_qty, 2)
+
     def test_T271_native_outbound_notifications(self):
         self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, -9)
         offer = self.offer()

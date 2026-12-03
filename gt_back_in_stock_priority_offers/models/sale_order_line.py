@@ -15,6 +15,12 @@ class SaleOrderLine(models.Model):
         for line in self:
             line.gt_bis_is_priority_line = bool(line.gt_bis_offer_id and not line.is_delivery and not line.display_type)
 
+    def _bis_assert_confirmed_stock_edit(self, order, products):
+        if order.website_id and order.state == 'sale' and self.env['gt.bis.stock.bucket'].sudo().with_context(
+                active_test=False).search_count([('company_id', '=', order.company_id.id),
+                ('warehouse_id', '=', order.warehouse_id.id), ('product_id', 'in', products.ids)]):
+            raise AccessError('Additional protected stock demand requires a new validated website checkout.')
+
     @api.model_create_multi
     def create(self, vals_list):
         orders = self.env['sale.order'].sudo().browse([v.get('order_id') for v in vals_list if v.get('order_id')])
@@ -23,6 +29,7 @@ class SaleOrderLine(models.Model):
                 raise AccessError('Protected allocation line fields.')
             for vals in vals_list:
                 order = self.env['sale.order'].sudo().browse(vals.get('order_id'))
+                self._bis_assert_confirmed_stock_edit(order, self.env['product.product'].browse(vals.get('product_id')))
                 if order.gt_bis_offer_id:
                     order._bis_assert_mutable()
                     product = self.env['product.product'].browse(vals.get('product_id'))
@@ -39,6 +46,11 @@ class SaleOrderLine(models.Model):
             if any(k.startswith('gt_bis_') for k in vals):
                 raise AccessError('Protected allocation line fields.')
             for line in self.sudo():
+                if {'order_id', 'product_id', 'product_uom_id', 'product_uom_qty'} & vals.keys():
+                    products = line.product_id | self.env['product.product'].browse(vals.get('product_id'))
+                    self._bis_assert_confirmed_stock_edit(line.order_id, products)
+                    if vals.get('order_id'):
+                        self._bis_assert_confirmed_stock_edit(self.env['sale.order'].sudo().browse(vals['order_id']), products)
                 if line.order_id.gt_bis_hold_ids.filtered('active') and {
                         'order_id', 'product_id', 'product_uom_id', 'product_uom_qty',
                         'price_unit', 'discount', 'tax_ids'} & vals.keys():
