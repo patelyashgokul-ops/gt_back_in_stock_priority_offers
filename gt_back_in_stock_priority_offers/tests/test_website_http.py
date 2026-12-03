@@ -147,6 +147,37 @@ class WebsiteHttp(BisCase, HttpCase):
                 console.log('test successful');
             """, ready='Boolean(document.querySelector("#bis_email"))')
 
+    def test_browser_guest_registration(self):
+        # Deterministic synthetic code only. Production randomness/digests are
+        # independently exercised by the identity suite; no mailbox or success
+        # response is mocked in this actual browser/HTTP journey.
+        with self.gate(), patch('odoo.addons.gt_back_in_stock_priority_offers.models.bis_identity_challenge.secrets.randbelow', return_value=0):
+            self.browser_js('/priority-stock/join?product=' + str(self.product.id), """
+                (async () => {
+                    const form = document.querySelector('form');
+                    form.elements.email.value = 'browser-guest@example.com';
+                    form.elements.consent.checked = true;
+                    const submit = async (f) => {
+                        if (!f.checkValidity()) throw new Error('Invalid browser form');
+                        const response = await fetch(f.action, { method: 'POST', body: new FormData(f), credentials: 'same-origin' });
+                        if (!response.ok) throw new Error('HTTP registration failed');
+                        return new DOMParser().parseFromString(await response.text(), 'text/html');
+                    };
+                    const verification = await submit(form);
+                    const codeForm = verification.querySelector('form[action="/priority-stock/verify"]');
+                    if (!codeForm) throw new Error('Verification form missing');
+                    codeForm.elements.code.value = '00000000';
+                    const confirmed = await submit(codeForm);
+                    if (!confirmed.body.textContent.includes('Your waitlist registration has been confirmed')) throw new Error('Registration not confirmed');
+                    if (!confirmed.querySelector('form[action="/priority-stock/cancel"]')) throw new Error('Verified management unavailable');
+                    console.log('test successful');
+                })();
+            """, ready='document.readyState === "complete" && Boolean(document.querySelector("#bis_email"))')
+        waiter = self.env['gt.bis.waitlist'].search([('email_normalized', '=', 'browser-guest@example.com')])
+        self.assertEqual(len(waiter), 1)
+        self.assertEqual(waiter.product_id, self.product)
+        self.assertEqual(waiter.state, 'waiting')
+
     def authorized_offer(self):
         o = self.offer()
         raw = o._rotate_token()
