@@ -1,0 +1,1 @@
+<odoo noupdate="1"><record id="sequence_offer" model="ir.sequence"><field name="name">Priority Offer</field><field name="code">gt.bis.offer</field><field name="prefix">BIS/</field><field name="padding">6</field></record></odoo>

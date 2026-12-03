@@ -1,0 +1,127 @@
+import hashlib
+import hmac
+import secrets
+from odoo import api, fields, models
+from odoo.exceptions import AccessError, ValidationError
+
+TRANSITIONS = {
+    'active': {'claimed','expired','declined','cancelled','exception'},
+    'claimed': {'payment_pending','purchased','expired','declined','cancelled','exception'},
+    'payment_pending': {'purchased','exception'},
+}
+TERMINAL = frozenset({'purchased','expired','declined','cancelled'})
+class Offer(models.Model):
+    _name = 'gt.bis.offer'
+    _inherit = 'gt.bis.protected'
+    _description = 'Exclusive Purchase Offer'
+    name = fields.Char(default='Offer', required=True)
+    company_id = fields.Many2one('res.company', required=True)
+    website_id = fields.Many2one('website', required=True, check_company=True)
+    warehouse_id = fields.Many2one('stock.warehouse', required=True, check_company=True)
+    policy_id = fields.Many2one('gt.bis.policy', required=True, check_company=True)
+    bucket_id = fields.Many2one('gt.bis.stock.bucket', required=True, check_company=True)
+    waitlist_id = fields.Many2one('gt.bis.waitlist', required=True, check_company=True)
+    product_id = fields.Many2one('product.product', required=True, check_company=True)
+    partner_id = fields.Many2one('res.partner', check_company=True)
+    email = fields.Char(required=True)
+    allocated_qty = fields.Integer(required=True)
+    validity_hours_snapshot = fields.Float(required=True)
+    issued_at = fields.Datetime(required=True)
+    expires_at = fields.Datetime(required=True)
+    claimed_at = fields.Datetime()
+    purchased_at = fields.Datetime()
+    expired_at = fields.Datetime()
+    declined_at = fields.Datetime()
+    cancelled_at = fields.Datetime()
+    state = fields.Selection([(s,s.replace('_',' ').title()) for s in ('active','claimed','payment_pending','purchased','expired','declined','cancelled','exception')], default='active', required=True)
+    allocation_held = fields.Boolean(default=True, required=True, help='Independent unresolved logical hold; exceptions retain stock.')
+    token_digest = fields.Char(groups='base.group_system', copy=False)
+    token_issued_at = fields.Datetime(groups='base.group_system', copy=False)
+    token_consumed_at = fields.Datetime(groups='base.group_system', copy=False)
+    token_revoked_at = fields.Datetime(groups='base.group_system', copy=False)
+    sale_order_id = fields.Many2one('sale.order', check_company=True)
+    notification_status = fields.Selection([('not_queued','Not queued'),('sent','Sent'),('failed','Failed')], default='not_queued', required=True)
+    notification_sent_at = fields.Datetime()
+    reminder_sent_at = fields.Datetime()
+    failure_reason = fields.Text()
+    cancellation_reason = fields.Text()
+    notes = fields.Text()
+    _unresolved_unique = models.UniqueIndex('(waitlist_id) WHERE allocation_held', 'Registration already has an unresolved allocation.')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        # No production issuance entry point. Superuser creation exists solely for
+        # migrations and internal transaction fixtures, never for RPC users.
+        if not self.env.su:
+            raise AccessError('Offer issuance is disabled in Phase 1.')
+        return super().create(vals_list)
+
+    @api.constrains('company_id','website_id','warehouse_id','product_id','policy_id','bucket_id','waitlist_id','partner_id','email','allocated_qty','issued_at','expires_at','validity_hours_snapshot','state','sale_order_id','allocation_held')
+    def _validate(self):
+        self._check_scope()
+        for r in self:
+            w = r.waitlist_id
+            for f in ('company_id','website_id','warehouse_id','product_id','policy_id','bucket_id','partner_id','email'):
+                if r[f] != w[f]: raise ValidationError('Offer must match registration scope and customer.')
+            if not w.verified_at or not w.customer_identity_key:
+                raise ValidationError('Verified customer identity required.')
+            if r.allocated_qty <= 0 or r.allocated_qty > w.requested_qty:
+                raise ValidationError('Invalid allocation quantity.')
+            if r.expires_at <= r.issued_at or not 0 < r.validity_hours_snapshot <= 720:
+                raise ValidationError('Invalid offer timestamps.')
+            if abs((r.expires_at-r.issued_at).total_seconds()-r.validity_hours_snapshot*3600) > 1:
+                raise ValidationError('Expiry must match validity snapshot.')
+            if r.state in ('active','claimed','payment_pending','exception') and not r.allocation_held:
+                raise ValidationError('Unresolved offers must retain allocation.')
+            if r.state in TERMINAL and r.allocation_held:
+                raise ValidationError('Resolved offers cannot retain an offer hold.')
+            if r.state == 'purchased':
+                o = r.sale_order_id
+                if not o or o.state != 'sale' or o.partner_id != r.partner_id or o.website_id != r.website_id or o.warehouse_id != r.warehouse_id or not o.order_line.filtered(lambda l:l.product_id == r.product_id and l.product_uom_qty >= r.allocated_qty):
+                    raise ValidationError('Purchase requires a matching confirmed sales order.')
+
+    def _service_write(self, vals):
+        raise AccessError('Use a specific private lifecycle operation.')
+
+    def _transition(self, target):
+        if not self.env.su: raise AccessError('Internal service required.')
+        self.ensure_one()
+        if target not in TRANSITIONS.get(self.state, set()):
+            raise ValidationError('Invalid lifecycle transition.')
+        if target == 'purchased':
+            raise ValidationError('Purchase completion awaits protected checkout integration.')
+        vals = {'state':target, 'allocation_held':target not in TERMINAL}
+        timestamp = target + '_at'
+        if timestamp in self._fields: vals[timestamp] = fields.Datetime.now()
+        return super()._service_write(vals)
+
+    def _token_scope(self, raw):
+        self.ensure_one()
+        return hashlib.sha256(('%s:%s:%s:%s:%s' % (self.id,self.waitlist_id.customer_identity_key,self.website_id.id,self.product_id.id,raw)).encode()).hexdigest()
+
+    def _rotate_token(self):
+        if not self.env.su: raise AccessError('Internal service required.')
+        self.ensure_one()
+        if self.state != 'active' or self.expires_at <= fields.Datetime.now():
+            raise ValidationError('Only a current active offer can receive a token.')
+        raw = secrets.token_urlsafe(32)
+        super()._service_write({'token_digest':self._token_scope(raw),'token_issued_at':fields.Datetime.now(),'token_consumed_at':False,'token_revoked_at':False})
+        return raw
+
+    def _check_token(self, raw, verified_identity):
+        if not self.env.su: raise AccessError('Internal service required.')
+        self.ensure_one()
+        return bool(isinstance(raw,str) and len(raw) <= 128 and self.token_digest and not self.token_revoked_at and not self.token_consumed_at and self.state == 'active' and self.expires_at > fields.Datetime.now() and verified_identity == self.waitlist_id.customer_identity_key and hmac.compare_digest(self.token_digest,self._token_scope(raw)))
+
+    def _revoke_token(self):
+        if not self.env.su: raise AccessError('Internal service required.')
+        return super()._service_write({'token_digest':False,'token_revoked_at':fields.Datetime.now()})
+
+    def _consume_token(self, raw, verified_identity):
+        if not self.env.su: raise AccessError('Internal service required.')
+        self.ensure_one()
+        # Serialize repeated access; a future checkout service also locks bucket.
+        self.env.cr.execute('SELECT id FROM gt_bis_offer WHERE id = %s FOR UPDATE', [self.id])
+        self.invalidate_recordset()
+        if not self._check_token(raw, verified_identity): raise ValidationError('Invalid or unavailable offer token.')
+        return super()._service_write({'token_consumed_at':fields.Datetime.now(),'token_digest':False})

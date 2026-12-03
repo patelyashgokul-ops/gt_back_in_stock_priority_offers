@@ -1,0 +1,8 @@
+<odoo>
+<menuitem id="menu_root" name="Back-in-Stock Priority Offers" groups="group_operator" sequence="80"/>
+<menuitem id="menu_waitlist" name="Customer Waitlist" parent="menu_root" action="action_waitlist" sequence="10"/>
+<menuitem id="menu_offer" name="Purchase Offers" parent="menu_root" action="action_offer" sequence="20"/>
+<menuitem id="menu_event" name="Audit History" parent="menu_root" action="action_event" sequence="30"/>
+<menuitem id="menu_config" name="Configuration" parent="menu_root" groups="group_manager" sequence="90"/>
+<menuitem id="menu_policy" name="Priority Policies" parent="menu_config" action="action_policy"/>
+</odoo>

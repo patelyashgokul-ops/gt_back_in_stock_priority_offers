@@ -1,0 +1,26 @@
+from odoo import fields, models
+from odoo.exceptions import AccessError
+
+class Event(models.Model):
+    _name = 'gt.bis.event'
+    _inherit = 'gt.bis.protected'
+    _description = 'Immutable Priority Audit Event'
+    _order = 'event_datetime desc, id desc'
+    name = fields.Char(required=True)
+    company_id = fields.Many2one('res.company', required=True)
+    website_id = fields.Many2one('website', check_company=True)
+    bucket_id = fields.Many2one('gt.bis.stock.bucket', check_company=True)
+    waitlist_id = fields.Many2one('gt.bis.waitlist', check_company=True)
+    offer_id = fields.Many2one('gt.bis.offer', check_company=True)
+    event_type = fields.Selection([('exception_detected','Exception detected')], required=True)
+    event_datetime = fields.Datetime(default=fields.Datetime.now, required=True)
+    actor_id = fields.Many2one('res.users', required=True)
+    actor_type = fields.Selection([('user','User'),('system','System')], required=True)
+    previous_state = fields.Char()
+    new_state = fields.Char()
+    quantity = fields.Integer()
+    reason = fields.Text()
+    message = fields.Text()
+
+    def _service_write(self, vals):
+        raise AccessError('Audit history is append-only.')
