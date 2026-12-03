@@ -16,6 +16,9 @@ export class BisDashboard extends Component {
         this.notification = useService("notification");
         this.state = proxy({ data: null, options: {}, loading: true, error: false });
         this.filters = proxy({ period: "last30" });
+        this.icons = { users: "group", ticket: "local_offer", cubes: "inventory_2", "clock-o": "schedule",
+            "hourglass-half": "hourglass_top", "check-circle": "check_circle", "calendar-times-o": "event_busy",
+            "pie-chart": "pie_chart", money: "payments", "exclamation-triangle": "warning" };
         this.scopeFields = [
             { key: "company_id", label: _t("Company") },
             { key: "website_id", label: _t("Website") },

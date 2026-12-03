@@ -4,15 +4,15 @@
     <main class="o_action gt_bis_dashboard" t-att-aria-busy="this.state.loading ? 'true' : 'false'">
       <header class="bis_header">
         <div><p class="bis_eyebrow">GOLOK TECHNOLOGY</p><h1>Back-in-Stock Priority Offers</h1><p>Manage product demand, exclusive purchase opportunities and waitlist conversion.</p></div>
-        <button class="btn btn-primary" t-on-click="() => this.refresh()" t-att-disabled="this.state.loading"><i class="fa fa-refresh me-2" aria-hidden="true"/>Refresh</button>
+        <button class="btn btn-primary" t-on-click="() => this.refresh()" t-att-disabled="this.state.loading"><i class="oi me-2" data-icon="refresh" aria-hidden="true"/>Refresh</button>
       </header>
       <form class="bis_filters" t-on-submit.prevent="() => this.refresh()" aria-label="Reporting filters">
         <label t-foreach="this.scopeFields" t-as="scope" t-key="scope.key"><span t-out="scope.label"/>
           <select class="form-select" t-att-name="scope.key" t-att-value="this.filters[scope.key] || ''" t-on-change="(ev) => this.setScope(scope.key, ev)">
-            <option value="">All authorized</option><option t-foreach="this.state.options[scope.key] || []" t-as="option" t-key="option.id" t-att-value="option.id" t-out="option.display_name"/>
+            <option value="" t-att-selected="!this.filters[scope.key]">All authorized</option><option t-foreach="this.state.options[scope.key] || []" t-as="option" t-key="option.id" t-att-value="option.id" t-att-selected="this.filters[scope.key] === option.id" t-out="option.display_name"/>
           </select>
         </label>
-        <label><span>Reporting period</span><select class="form-select" name="period" t-att-value="this.filters.period" t-on-change="(ev) => this.filters.period = ev.target.value"><option t-foreach="this.periods" t-as="period" t-key="period[0]" t-att-value="period[0]" t-out="period[1]"/></select></label>
+        <label><span>Reporting period</span><select class="form-select" name="period" t-att-value="this.filters.period" t-on-change="(ev) => this.filters.period = ev.target.value"><option t-foreach="this.periods" t-as="period" t-key="period[0]" t-att-value="period[0]" t-att-selected="this.filters.period === period[0]" t-out="period[1]"/></select></label>
         <t t-if="this.filters.period === 'custom'"><label><span>From</span><input type="date" class="form-control" required="required" t-on-change="(ev) => this.filters.date_from = ev.target.value"/></label><label><span>Through</span><input type="date" class="form-control" required="required" t-on-change="(ev) => this.filters.date_to = ev.target.value"/></label></t>
         <button class="btn btn-outline-primary" type="submit" t-att-disabled="this.state.loading">Apply Filters</button>
       </form>
@@ -22,7 +22,7 @@
         <p class="bis_basis">Snapshot as of <t t-out="this.date(this.state.data.server_now)"/> · Period: <t t-out="this.state.data.period_start ? this.date(this.state.data.period_start) : 'All time'"/><t t-if="this.state.data.period_end"> to <t t-out="this.date(this.state.data.period_end)"/> (exclusive)</t>. Dates use your timezone.</p>
         <section aria-label="Key Performance Indicators" class="bis_kpis">
           <button t-foreach="this.state.data.cards" t-as="card" t-key="card.key" class="bis_kpi" t-att-data-kpi="card.key" t-att-title="card.help" t-on-click="() => this.open(card.action)">
-            <span class="bis_kpi_heading"><i t-att-class="'fa fa-' + card.icon" aria-hidden="true"/><span t-out="card.label"/></span>
+            <span class="bis_kpi_heading"><i class="oi" t-att-data-icon="this.icons[card.icon]" aria-hidden="true"/><span t-out="card.label"/></span>
             <strong t-out="this.cardValue(card)"/><small t-out="card.basis"/>
           </button>
         </section>
