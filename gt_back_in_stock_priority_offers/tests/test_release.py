@@ -9,7 +9,15 @@ class ReleaseSafety(BisCase):
     def test_clean_removal_guard(self):
         # Check this fixture in isolation; independent race fixtures in a reused
         # database can legitimately block removal globally.
-        if not self.env['gt.bis.offer'].search_count([]) and not self.env['gt.bis.checkout.hold'].search_count([('active', '=', True)]):
+        unresolved = self.env['gt.bis.offer'].search_count(['|', '|', '|',
+            ('allocation_held', '=', True), ('payment_obligation', '=', True),
+            ('order_status_uncertain', '=', True),
+            ('state', 'in', ['active', 'claimed', 'payment_pending', 'exception'])])
+        holds = self.env['gt.bis.checkout.hold'].search_count([('active', '=', True)])
+        if unresolved or holds:
+            with self.assertRaises(UserError):
+                uninstall_hook(self.env)
+        else:
             uninstall_hook(self.env)
 
     def test_unresolved_offer_blocks_removal(self):

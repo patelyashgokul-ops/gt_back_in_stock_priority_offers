@@ -2,13 +2,13 @@
 from datetime import timedelta
 from unittest.mock import patch
 from odoo import fields
-from odoo.tests import tagged
-from .common import BisCase
+from odoo.tests import HttpCase, tagged
+from .common import BisCase, BrowserCleanupMixin
 from .test_priority_checkout import PriorityCheckoutCase
 
 
 @tagged('post_install', '-at_install', 'bis_reporting', 'bis_sales_demo')
-class SalesDemonstration(BisCase):
+class SalesDemonstration(BrowserCleanupMixin, BisCase, HttpCase):
     payment = PriorityCheckoutCase.payment
     process = PriorityCheckoutCase.process
 
@@ -91,3 +91,22 @@ class SalesDemonstration(BisCase):
             events = self.env['gt.bis.event'].search([('bucket_id','=',self.bucket.id)])
             self.assertEqual(len(events.filtered(lambda e:e.event_type=='purchase_completed')), 1)
             self.assertEqual(len(events.filtered(lambda e:e.event_type=='offer_expired')), 1)
+            action = self.env.ref('gt_back_in_stock_priority_offers.action_dashboard')
+            self.browser_js('/odoo/action-%s' % action.id, """
+                (async () => {
+                    const root = document.querySelector('.gt_bis_dashboard');
+                    const period = root.querySelector('select[name=period]');
+                    period.value = 'all';
+                    period.dispatchEvent(new Event('change', {bubbles:true}));
+                    root.querySelector('form').dispatchEvent(new Event('submit', {bubbles:true,cancelable:true}));
+                    await new Promise(resolve => setTimeout(resolve, 250));
+                    for (let i=0;i<100 && root.getAttribute('aria-busy')!=='false';i++)
+                        await new Promise(resolve => setTimeout(resolve,100));
+                    for (const [key, value] of Object.entries({purchased:'1',expired:'1',active:'1',waiting:'2'})) {
+                        if (root.querySelector(`[data-kpi=${key}] strong`).textContent.trim() !== value)
+                            throw new Error('Demo KPI mismatch: '+key);
+                    }
+                    console.log('test successful');
+                })();
+            """, ready="Boolean(document.querySelector('.gt_bis_dashboard [data-kpi=waiting]'))",
+                login=self.operator.login, timeout=90)

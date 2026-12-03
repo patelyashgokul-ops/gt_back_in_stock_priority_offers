@@ -1,6 +1,4 @@
 """Implementation contract plus explicit per-website operational activation."""
-from urllib.parse import urlsplit
-
 from odoo import api, fields, models, release
 from odoo.exceptions import AccessError, UserError, ValidationError
 

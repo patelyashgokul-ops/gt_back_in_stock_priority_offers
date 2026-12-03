@@ -1,4 +1,4 @@
-from odoo import fields, http, models, _
+from odoo import http, models, _
 from odoo.exceptions import AccessError, ValidationError, UserError
 from odoo.http import request
 from odoo.tools import config, email_normalize
