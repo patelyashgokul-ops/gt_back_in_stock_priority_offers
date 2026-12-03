@@ -16,7 +16,7 @@ class PriorityCheckoutCase(BisCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.site.write({'domain': 'https://priority.example.test'})
-        cls.product.write({'list_price': 25, 'is_published': True, 'tax_ids': [(5, 0, 0)]})
+        cls.product.write({'list_price': 25, 'is_published': True, 'taxes_id': [(5, 0, 0)]})
         cls.provider = cls.env.ref('payment.payment_provider_demo')
         cls.provider.write({'state': 'test', 'company_id': cls.a.id})
         cls.method = cls.env.ref('payment_demo.payment_method_demo')

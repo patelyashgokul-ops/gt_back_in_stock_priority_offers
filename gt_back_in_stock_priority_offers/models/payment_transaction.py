@@ -14,6 +14,7 @@ class PaymentTransaction(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         prepared = []
+        seen_orders = set()
         for original in vals_list:
             vals = dict(original)
             if any(k.startswith('gt_bis_') for k in vals):
@@ -25,6 +26,9 @@ class PaymentTransaction(models.Model):
                 if not self.env.su or len(orders) != 1:
                     raise AccessError('Protected website payments require one authorized order.')
                 order = protected
+                if order.id in seen_orders:
+                    raise ValidationError('A batch cannot initiate overlapping attempts for one order.')
+                seen_orders.add(order.id)
                 provider = self.env['payment.provider'].browse(vals.get('provider_id'))
                 # The demo adapter never performs a network charge. No production provider
                 # is certified yet; accepting one here would hold bucket locks over its API.

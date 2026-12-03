@@ -217,7 +217,8 @@ class SaleOrder(models.Model):
         if self.currency_id.is_zero(self.amount_total):
             return not self.transaction_ids
         txs = self.sudo().transaction_ids.filtered(lambda t: t.operation != 'refund' and t.state == 'done')
-        return len(txs) == 1 and txs._bis_matches_order(self)
+        unresolved = self.sudo().transaction_ids.filtered(lambda t: t.operation != 'refund' and t.state in ('draft', 'pending', 'authorized'))
+        return len(txs) == 1 and not unresolved and txs._bis_matches_order(self)
 
     def _bis_finalize(self):
         self.ensure_one()
