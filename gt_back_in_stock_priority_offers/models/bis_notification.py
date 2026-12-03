@@ -70,6 +70,7 @@ class Notification(models.Model):
         if self.notification_type == 'purchase_confirmation':
             offer = self.offer_id
             return bool(offer.state == 'purchased' and offer.sale_order_id.state == 'sale'
+                        and not offer.payment_exception and not offer.sale_order_id.gt_bis_financial_exception
                         and not offer.allocation_held and offer.sale_order_id._bis_payment_complete())
         if self.notification_type == 'identity_verification':
             return bool(self.challenge_id and self.challenge_id.state == 'pending' and now < self.challenge_id.expires_at)

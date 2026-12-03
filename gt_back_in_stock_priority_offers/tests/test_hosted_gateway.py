@@ -133,6 +133,9 @@ class HostedGateway(BisCase, HttpCase):
         self.assertTrue(order.gt_bis_financial_exception)
         self.assertEqual(offer.state, 'purchased')
         self.assertEqual(offer.payment_exception_kind, 'conflicting_payment')
+        notification = offer.notification_ids.filtered(lambda n: n.notification_type == 'purchase_confirmation')
+        self.assertTrue(notification)
+        self.assertFalse(notification._eligible())
         self.assertEqual(self.env['gt.bis.event'].search_count([
             ('offer_id', '=', offer.id), ('event_type', '=', 'purchase_completed')]), 1)
 
