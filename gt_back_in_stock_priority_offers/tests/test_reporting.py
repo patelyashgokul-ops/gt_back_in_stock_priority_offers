@@ -1,5 +1,5 @@
 """Phase 5 business assertions, with native isolated payment/stock fixtures."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 import json
 from unittest.mock import patch
 
@@ -441,3 +441,10 @@ class ReportingCase(BisCase):
         self.assertEqual(self.cards(period='last30')['purchased']['value'],1)
         day = fields.Date.to_string(fields.Date.context_today(self,offer.purchased_at))
         self.assertEqual(self.cards(period='custom',date_from=day,date_to=day)['purchased']['value'],1)
+
+    def test_T286_reporting_timezone(self):
+        service = self.env['gt.bis.dashboard'].with_user(self.operator).with_context(tz='Asia/Calcutta')
+        data = service.get_dashboard(dict(website_id=self.site.id,period='custom',date_from='2026-12-03',date_to='2026-12-03'))
+        self.assertEqual(data['period_start'],datetime(2026,12,2,18,30))
+        self.assertEqual(data['period_end'],datetime(2026,12,3,18,30))
+        self.assertEqual(data['cards'][0]['action']['context']['tz'],'Asia/Calcutta')
