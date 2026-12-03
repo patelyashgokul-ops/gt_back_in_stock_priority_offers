@@ -32,9 +32,7 @@ class SaleOrderLine(models.Model):
                 self._bis_assert_confirmed_stock_edit(order, self.env['product.product'].browse(vals.get('product_id')))
                 if order.gt_bis_offer_id:
                     order._bis_assert_mutable()
-                    product = self.env['product.product'].browse(vals.get('product_id'))
-                    if not vals.get('is_delivery') or product.type != 'service':
-                        raise AccessError('The dedicated priority product cannot be replaced or duplicated.')
+                    raise AccessError('Priority lines require the verified allocation or native delivery service.')
         lines = super().create(vals_list)
         if not authorized(self):
             for order in orders.filtered('website_id'):
@@ -69,8 +67,8 @@ class SaleOrderLine(models.Model):
     def unlink(self):
         if not authorized(self):
             self.sudo().order_id.filtered(lambda o: o.gt_bis_hold_ids.filtered('active'))._bis_assert_mutable()
-        if not authorized(self) and self.sudo().filtered(lambda l: l.order_id.gt_bis_offer_id and not l.is_delivery):
-            raise AccessError('The authorized allocation line cannot be removed.')
+        if not authorized(self) and self.sudo().filtered(lambda l: l.order_id.gt_bis_offer_id):
+            raise AccessError('Priority lines can only be removed by their verified native service.')
         return super().unlink()
 
     def _reset_price_unit(self):

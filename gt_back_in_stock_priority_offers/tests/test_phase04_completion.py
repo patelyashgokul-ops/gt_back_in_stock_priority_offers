@@ -100,6 +100,24 @@ class CompletionModels(BisCase, MockSmtplibCase):
         self.process(tx)
         self.assertEqual(offer.state, 'purchased')
 
+    def test_native_delivery_cannot_fabricate_free_purchase(self):
+        carrier = self.env['delivery.carrier'].create(dict(name='Verified fixed delivery',
+            product_id=self.service.id, delivery_type='fixed', fixed_price=5, website_id=self.site.id))
+        offer, order = self.accept()
+        self.invalid(lambda: self.env['sale.order.line'].create(dict(order_id=order.id,
+            product_id=self.service.id, is_delivery=True, product_uom_qty=1, price_unit=-25)), AccessError)
+        self.invalid(lambda: order.set_delivery_line(carrier, -25), AccessError)
+        order._set_delivery_method(carrier)
+        delivery = order.order_line.filtered('is_delivery')
+        self.assertEqual(len(delivery), 1)
+        self.assertEqual(delivery.price_unit, 5)
+        self.invalid(lambda: delivery.unlink(), AccessError)
+        tx = self.payment(order)
+        self.invalid(lambda: order._remove_delivery_line())
+        self.process(tx)
+        self.assertEqual(offer.state, 'purchased')
+        self.assertEqual(tx.amount, order.amount_total)
+
     def test_T271_native_outbound_notifications(self):
         self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, -9)
         offer = self.offer()

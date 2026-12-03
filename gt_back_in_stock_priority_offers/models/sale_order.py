@@ -62,6 +62,8 @@ class SaleOrder(models.Model):
                 raise AccessError('Protected checkout integration fields.')
             for order in self:
                 priority = order.sudo().gt_bis_offer_id
+                if priority and 'carrier_id' in vals:
+                    raise AccessError('Choose priority shipping through standard website delivery checkout.')
                 if priority and {'amount_total', 'amount_untaxed', 'amount_tax', 'amount_paid'} & vals.keys():
                     raise AccessError('Priority order totals are calculated by standard Odoo pricing and payment records.')
                 if order.sudo().gt_bis_hold_ids.filtered('active') and {
@@ -250,6 +252,27 @@ class SaleOrder(models.Model):
         for order in self.filtered('gt_bis_offer_id'):
             order._bis_validate(stock=False)
         return result
+
+    def _set_delivery_method(self, delivery_method, rate=None):
+        priority = self.sudo().filtered('gt_bis_offer_id')
+        priority._bis_assert_mutable()
+        if priority and delivery_method and delivery_method.product_id.type != 'service':
+            raise ValidationError('Priority shipping must use a native delivery service product.')
+        records = internal(self.sudo()) if priority else self
+        result = super(SaleOrder, records)._set_delivery_method(delivery_method, rate=rate)
+        for order in priority:
+            order._bis_validate(stock=False)
+        return result
+
+    def _remove_delivery_line(self):
+        priority = self.sudo().filtered('gt_bis_offer_id')
+        priority._bis_assert_mutable()
+        return super(SaleOrder, internal(self.sudo()) if priority else self)._remove_delivery_line()
+
+    def set_delivery_line(self, carrier, amount):
+        if self.sudo().filtered('gt_bis_offer_id') and not authorized(self):
+            raise AccessError('Priority shipping prices require standard website delivery calculation.')
+        return super().set_delivery_line(carrier, amount)
 
     def _recompute_taxes(self):
         protected = self.sudo().filtered('gt_bis_offer_id')
