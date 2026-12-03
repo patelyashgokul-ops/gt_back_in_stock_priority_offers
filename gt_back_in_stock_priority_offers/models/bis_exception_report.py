@@ -12,7 +12,7 @@ class ExceptionReport(models.Model):
     # Native SQL-view flush dependencies: searches in the same transaction must
     # see incident writes even before the surrounding HTTP request commits.
     _depends = {
-        'gt.bis.offer': ['company_id','website_id','warehouse_id','product_id','bucket_id','payment_exception_kind',
+        'gt.bis.offer': ['company_id','website_id','warehouse_id','product_id','bucket_id','policy_id','payment_exception_kind',
             'payment_obligation','payment_exception','state','sale_order_id','write_date','last_payment_reconciled_at',
             'payment_activity_id','expiry_blocked'],
         'gt.bis.stock.bucket': ['company_id','warehouse_id','product_id','shortage_open','operational_status',

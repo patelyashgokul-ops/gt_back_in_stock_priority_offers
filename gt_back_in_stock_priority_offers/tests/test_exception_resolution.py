@@ -54,6 +54,7 @@ class DeliveryExceptionReview(BisCase):
             self.assertFalse(offer.allocation_held)
             self.assertEqual(offer.waitlist_id.state,'expired')
             self.assertEqual(notification.state,'cancelled')
+            self.assertFalse(self.policy.automation_enabled)
             self.assertFalse(notification.review_activity_id)
             self.assertEqual(self.bucket._availability()['allocatable'],10)
             self.assertEqual(self.env['sale.order'].search_count([('gt_bis_offer_id','=',offer.id)]),0)
