@@ -381,6 +381,18 @@ class ReportingCase(BisCase):
         self.assertFalse(incident.exists())
         self.assertTrue(offer.allocation_held)
 
+    def test_T336_unflushed_stock_incident(self):
+        self.offer(self.customer('stock'))
+        self.env['stock.quant']._update_available_quantity(self.product,self.wa.lot_stock_id,-10)
+        self.bucket._reconcile()
+        self.assertTrue(self.bucket.shortage_open)
+        # Deliberately no manual flush: the native SQL-view dependencies must
+        # expose this incident inside the same business transaction.
+        incidents = self.env['gt.bis.exception.report'].search([('bucket_id','=',self.bucket.id)])
+        self.assertEqual(len(incidents),1)
+        self.assertEqual(incidents.category,'stock_shortage')
+        self.assertEqual(self.cards()['exceptions']['value'],1)
+
     def test_T327_shared_bucket_demand(self):
         self.customer(1,requested_qty=2)
         policy = self.make_policy(website_id=self.site2.id)
