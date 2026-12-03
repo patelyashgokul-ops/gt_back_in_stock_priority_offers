@@ -117,6 +117,9 @@ class HostedGateway(BisCase, HttpCase):
         self.assertTrue(order.gt_bis_financial_exception)
         self.assertEqual(offer.payment_exception_kind, 'conflicting_payment')
         self.assertNotEqual(order.state, 'sale')
+        self.assertTrue(offer.payment_activity_id)
+        self.assertTrue(offer.payment_activity_id.user_id.active)
+        self.assertTrue(offer.payment_activity_id.user_id.has_group('gt_back_in_stock_priority_offers.group_manager'))
 
     def test_unknown_provider_status_does_not_release(self):
         offer, order, tx = self.attempt()

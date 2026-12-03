@@ -43,6 +43,13 @@ class Offer(models.Model):
         if self.payment_exception != reason:
             self.bucket_id._event('payment_exception', reason, self)
         user = self.policy_id.shortage_manager_id
+        if (not user or not user.active or self.company_id not in user.company_ids
+                or not user.has_group('gt_back_in_stock_priority_offers.group_manager')):
+            # Stock-shortage activities were optional in earlier phases. A
+            # financial exception still needs an active authorized reviewer.
+            user = self.env['res.users'].search([('active', '=', True), ('share', '=', False),
+                ('company_ids', 'in', self.company_id.ids)], order='id').filtered(
+                    lambda u: u.has_group('gt_back_in_stock_priority_offers.group_manager'))[:1]
         if user and not self.payment_activity_id:
             activity = self.env['mail.activity'].create(dict(
                 res_model_id=self.env['ir.model']._get_id('gt.bis.stock.bucket'), res_id=self.bucket_id.id,
