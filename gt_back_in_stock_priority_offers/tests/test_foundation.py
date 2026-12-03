@@ -19,7 +19,8 @@ class TestFoundation(BisCase):
     def test_T09_out_of_stock(self): self.invalid(lambda:self.product.write({'allow_out_of_stock_order':True}))
     def test_T10_registration(self): self.assertEqual(self.registration().state,'waiting')
     def test_T11_variant(self):
-        other=self.product.copy({'name':'Other variant'})
+        self.assertEqual(len(self.variant_template.product_variant_ids),2)
+        other=self.variant_template.product_variant_ids[0]
         self.invalid(lambda:self.registration(product_id=other.id))
     def test_T12_normalize(self): self.assertEqual(self.registration(email='Verified@EXAMPLE.COM').email_normalized,'verified@example.com')
     def test_T13_duplicate(self):
@@ -56,8 +57,8 @@ class TestFoundation(BisCase):
         o=self.offer(); token=o._rotate_token(); self.assertNotEqual(token,o.token_digest); self.assertTrue(o._check_token(token,'verified@example.com')); self.assertFalse(o._check_token(token,'other@example.com'))
     def test_T31_tokens(self):
         o=self.offer(); old=o._rotate_token(); token=o._rotate_token(); self.assertFalse(o._check_token(old,'verified@example.com'))
-        o._consume_token(token,'verified@example.com'); self.invalid(lambda:o._consume_token(token,'verified@example.com'))
-        token=o._rotate_token(); o._revoke_token(); self.assertFalse(o._check_token(token,'verified@example.com'))
+        o._revoke_token(); self.assertFalse(o._check_token(token,'verified@example.com'))
+        token=o._rotate_token(); o._consume_token(token,'verified@example.com'); self.invalid(lambda:o._consume_token(token,'verified@example.com')); self.invalid(lambda:o._rotate_token())
     def test_T32_snapshot(self):
         o=self.offer(); self.invalid(lambda:o.write({'allocated_qty':2}),AccessError)
     def test_T33_payment(self):
@@ -99,3 +100,23 @@ class TestFoundation(BisCase):
         self.assertTrue(self.env.ref('gt_back_in_stock_priority_offers.menu_root'))
     def test_T48_disabled(self):
         self.assertFalse(self.policy.automation_enabled); self.invalid(lambda:self.policy.write({'automation_enabled':True}))
+
+    def test_retention(self):
+        r=self.registration(verified_at=False,customer_identity_key=False,state='unverified',unverified_expires_at=fields.Datetime.now()-timedelta(hours=1))
+        self.env['gt.bis.waitlist'].sudo()._expire_unverified()
+        self.assertEqual(r.state,'cancelled')
+        self.assertFalse(r.partner_id)
+        self.assertEqual(r.email,'erased@example.invalid')
+
+    def test_audit_transition(self):
+        o=self.offer(); o._transition('claimed')
+        event=self.env['gt.bis.event'].search([('offer_id','=',o.id)])
+        self.assertEqual(len(event),1)
+        self.assertEqual(event.previous_state,'active')
+        self.assertEqual(event.new_state,'claimed')
+        self.assertEqual(event.actor_id.id,self.env.uid)
+
+    def test_fraction_rejection(self):
+        self.invalid(lambda:self.policy.write({'offer_quantity':1.5}))
+        self.invalid(lambda:self.registration(requested_qty=0.5))
+        self.invalid(lambda:self.offer(allocated_qty=0.5))

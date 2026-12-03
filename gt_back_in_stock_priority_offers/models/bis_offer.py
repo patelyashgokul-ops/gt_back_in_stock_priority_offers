@@ -63,7 +63,7 @@ class Offer(models.Model):
             w = r.waitlist_id
             for f in ('company_id','website_id','warehouse_id','product_id','policy_id','bucket_id','partner_id','email'):
                 if r[f] != w[f]: raise ValidationError('Offer must match registration scope and customer.')
-            if not w.verified_at or not w.customer_identity_key:
+            if not w.verified_at or not w.customer_identity_key or not w.policy_id.active:
                 raise ValidationError('Verified customer identity required.')
             if r.allocated_qty <= 0 or r.allocated_qty > w.requested_qty:
                 raise ValidationError('Invalid allocation quantity.')
@@ -106,7 +106,7 @@ class Offer(models.Model):
     def _rotate_token(self):
         if not self.env.su: raise AccessError('Internal service required.')
         self.ensure_one()
-        if self.state != 'active' or self.expires_at <= fields.Datetime.now():
+        if self.state != 'active' or self.token_consumed_at or self.expires_at <= fields.Datetime.now():
             raise ValidationError('Only a current active offer can receive a token.')
         raw = secrets.token_urlsafe(32)
         super()._service_write({'token_digest':self._token_scope(raw),'token_issued_at':fields.Datetime.now(),'token_consumed_at':False,'token_revoked_at':False})
