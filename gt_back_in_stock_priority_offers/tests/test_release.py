@@ -1,4 +1,4 @@
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessDenied, UserError
 from odoo.tests import tagged
 from .common import BisCase
 from ..hooks import uninstall_hook
@@ -7,20 +7,9 @@ from ..hooks import uninstall_hook
 @tagged('post_install', '-at_install', 'bis_release')
 class ReleaseSafety(BisCase):
     def test_clean_removal_guard(self):
-        # Check this fixture in isolation; independent race fixtures in a reused
-        # database can legitimately block removal globally.
-        unresolved = self.env['gt.bis.offer'].search_count(['|', '|', '|', '|',
-            ('allocation_held', '=', True), ('payment_obligation', '=', True),
-            ('order_status_uncertain', '=', True),
-            ('payment_exception', '!=', False),
-            ('state', 'in', ['active', 'claimed', 'payment_pending', 'exception'])])
-        holds = self.env['gt.bis.checkout.hold'].search_count([('active', '=', True)])
-        financial = self.env['sale.order'].search_count([('gt_bis_financial_exception', '=', True)])
-        if unresolved or holds or financial:
-            with self.assertRaises(UserError):
-                uninstall_hook(self.env)
-        else:
-            uninstall_hook(self.env)
+        # The release suite uses a clean, isolated DB. Committed race fixtures
+        # are deliberately tested afterward, in their own concurrency run.
+        uninstall_hook(self.env)
 
     def test_unresolved_offer_blocks_removal(self):
         self.registration()
@@ -28,6 +17,10 @@ class ReleaseSafety(BisCase):
         self.bucket._allocate()
         with self.assertRaises(UserError):
             uninstall_hook(self.env)
+        module = self.env['ir.module.module'].search([('name','=','gt_back_in_stock_priority_offers')])
+        with self.assertRaises(UserError):
+            module.button_uninstall()
+        self.assertEqual(module.state, 'installed')
 
     def test_financial_review_without_active_hold_blocks_removal(self):
         from ..models.bis_checkout_service import internal
@@ -35,3 +28,8 @@ class ReleaseSafety(BisCase):
         internal(order).write({'gt_bis_financial_exception': True})
         with self.assertRaises(UserError):
             uninstall_hook(self.env)
+
+    def test_uninstall_preserves_native_admin_authorization(self):
+        module = self.env['ir.module.module'].search([('name','=','gt_back_in_stock_priority_offers')])
+        with self.assertRaises(AccessDenied):
+            module.with_user(self.manager).button_uninstall()
