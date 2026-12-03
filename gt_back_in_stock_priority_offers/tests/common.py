@@ -26,6 +26,7 @@ class BisCase(TransactionCase):
         cls.partner=e['res.partner'].create({'name':'Verified synthetic customer','email':'verified@example.com'})
         cls.policy=cls.make_policy()
         cls.bucket=e['gt.bis.stock.bucket'].sudo().create({'company_id':cls.a.id,'warehouse_id':cls.wa.id,'product_id':cls.product.id})
+        cls.portal=new_test_user(e,login='bis_portal',groups='base.group_portal')
         cls.ordinary=new_test_user(e,login='bis_ordinary')
         cls.operator=new_test_user(e,login='bis_operator',groups='gt_back_in_stock_priority_offers.group_operator')
         cls.manager=new_test_user(e,login='bis_manager',groups='gt_back_in_stock_priority_offers.group_manager')

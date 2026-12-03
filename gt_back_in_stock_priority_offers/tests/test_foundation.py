@@ -80,11 +80,9 @@ class TestFoundation(BisCase):
         p=self.make_policy(company_id=self.b.id,website_id=self.siteb.id)
         self.invalid(lambda:p.with_user(self.manager).with_context(allowed_company_ids=[self.a.id]).read(['name']),AccessError)
     def test_T42_public_portal(self):
-        for xmlid in ('base.public_user','base.template_portal_user_id'):
-            user=self.env.ref(xmlid,raise_if_not_found=False)
-            if user:
-                for model in ('policy','waitlist','offer','event','stock.bucket'):
-                    self.invalid(lambda:self.env['gt.bis.'+model].with_user(user).search([]),AccessError)
+        for user in (self.env.ref('base.public_user'),self.portal):
+            for model in ('policy','waitlist','offer','event','stock.bucket'):
+                self.invalid(lambda:self.env['gt.bis.'+model].with_user(user).search([]),AccessError)
     def test_T43_context_bypass(self):
         r=self.registration()
         self.invalid(lambda:r.with_user(self.manager).with_context(bis_internal=True,tracking_disable=True).write({'registered_at':fields.Datetime.now()}),AccessError)
