@@ -93,6 +93,8 @@ class Offer(models.Model):
             if r.customer_identity_snapshot != w.customer_identity_key:
                 raise ValidationError('Immutable customer identity snapshot required.')
             line = r.sale_order_line_id
+            if r.sale_order_id.state == 'sale' and not line:
+                raise ValidationError('Confirmed offer orders require an explicit demand line link.')
             if line and (line.order_id != r.sale_order_id or line.product_id != r.product_id
                          or line.company_id != r.company_id):
                 raise ValidationError('Order demand link must match the offer scope.')
@@ -115,7 +117,7 @@ class Offer(models.Model):
                 raise ValidationError('Resolved offers cannot retain an offer hold.')
             if r.state == 'purchased':
                 o = r.sale_order_id
-                if not o or o.state != 'sale' or o.partner_id != r.partner_id or o.website_id != r.website_id or o.warehouse_id != r.warehouse_id or not o.order_line.filtered(lambda l:l.product_id == r.product_id and l.product_uom_qty >= r.allocated_qty):
+                if not o or o.state != 'sale' or o.partner_id != r.partner_id or o.website_id != r.website_id or o.warehouse_id != r.warehouse_id or not line or line.product_uom_id._compute_quantity(line.product_uom_qty, r.product_id.uom_id, round=False) < r.allocated_qty:
                     raise ValidationError('Purchase requires a matching confirmed sales order.')
 
     def _service_write(self, vals):

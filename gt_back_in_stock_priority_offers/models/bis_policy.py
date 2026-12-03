@@ -17,6 +17,7 @@ class Policy(models.Model):
     allow_waitlist = fields.Boolean(default=True)
     automation_enabled = fields.Boolean(default=False, readonly=True)
     description = fields.Text()
+    shortage_manager_id = fields.Many2one('res.users', check_company=True, help='Optional internal manager activity when a stock shortage begins.')
     _scope_unique = models.UniqueIndex('(company_id, website_id, product_tmpl_id) WHERE active', 'An active policy already exists.')
 
     def _authorize(self):
@@ -47,10 +48,12 @@ class Policy(models.Model):
     def copy(self, default=None):
         raise AccessError('Create a policy explicitly.')
 
-    @api.constrains('offer_validity_hours','offer_quantity','reminder_enabled','reminder_before_expiry_hours','website_id','company_id','product_tmpl_id','active','automation_enabled')
+    @api.constrains('offer_validity_hours','offer_quantity','reminder_enabled','reminder_before_expiry_hours','website_id','company_id','product_tmpl_id','active','automation_enabled','shortage_manager_id')
     def _validate(self):
         import math
         for r in self:
+            if r.shortage_manager_id and (not r.shortage_manager_id.has_group('gt_back_in_stock_priority_offers.group_manager') or r.company_id not in r.shortage_manager_id.company_ids):
+                raise ValidationError('Shortage notifications require an authorized company manager.')
             if not math.isfinite(r.offer_validity_hours) or not 0 < r.offer_validity_hours <= 720 or r.offer_quantity <= 0:
                 raise ValidationError('Use a positive whole quantity and duration up to 720 hours.')
             if r.reminder_enabled and not 0 < r.reminder_before_expiry_hours < r.offer_validity_hours:

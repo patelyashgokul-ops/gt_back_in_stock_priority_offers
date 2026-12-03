@@ -59,6 +59,8 @@ class Waitlist(models.Model):
             raise ValidationError('Registration identity and FIFO are immutable.')
         if 'state' in vals and any(r.state in ('purchased','expired','declined','cancelled') for r in self):
             raise ValidationError('Terminal registrations cannot be reopened.')
+        if vals.get('state') == 'waiting' and any(r.state != 'waiting' for r in self):
+            raise ValidationError('Consumed registrations cannot regain FIFO priority.')
         return super()._service_write(vals)
 
     def _eligible_for_offer(self):
@@ -76,8 +78,8 @@ class Waitlist(models.Model):
         return not self.env['gt.bis.offer'].sudo().search_count([
             ('bucket_id', '=', self.bucket_id.id),
             '|', ('waitlist_id', '=', self.id),
-            ('customer_identity_snapshot', '=', self.customer_identity_key),
-            '|', ('allocation_held', '=', True), ('state', '=', 'purchased'),
+            '&', ('customer_identity_snapshot', '=', self.customer_identity_key),
+            ('allocation_held', '=', True),
         ])
 
     @api.model

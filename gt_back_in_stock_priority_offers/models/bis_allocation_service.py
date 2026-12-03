@@ -23,7 +23,7 @@ class AllocationBucket(models.Model):
     shortage_open = fields.Boolean()
     shortage_offer_ids = fields.Many2many('gt.bis.offer', string='Affected offers')
     shortage_activity_id = fields.Many2one('mail.activity')
-    activity_user_id = fields.Many2one('res.users', check_company=True)
+    shortage_manager_id = fields.Many2one('res.users', check_company=True)
     operational_status = fields.Selection([
         ('unchecked', 'Unchecked'), ('ok', 'Stock snapshot OK'),
         ('shortage', 'Unresolved stock shortage'), ('error', 'Processing failed'),
@@ -31,6 +31,8 @@ class AllocationBucket(models.Model):
     last_allocation_run = fields.Datetime()
     last_expiry_run = fields.Datetime()
     last_reconcile_run = fields.Datetime()
+    waitlist_ids = fields.One2many('gt.bis.waitlist', 'bucket_id')
+    offer_ids = fields.One2many('gt.bis.offer', 'bucket_id')
 
     def _require_internal(self):
         if not self.env.su:
@@ -139,6 +141,8 @@ class AllocationBucket(models.Model):
         for offer in offers:
             overlap = 0.0
             line = offer.sale_order_line_id
+            if offer.sale_order_id.state == 'sale' and not line:
+                raise ValidationError('Confirmed offer order lacks a verified demand link; reconciliation required.')
             if (line.id in coverage and line.order_id == offer.sale_order_id
                     and line.order_id.partner_id == offer.partner_id
                     and line.order_id.website_id == offer.website_id):
@@ -188,8 +192,8 @@ class AllocationBucket(models.Model):
         if short and not self.shortage_open:
             vals['shortage_open'] = True
             self._event('stock_shortage_detected', 'Sellable stock no longer covers obligations.', quantity=result['shortage'])
-            if self.activity_user_id:
-                user = self.activity_user_id
+            user = self.shortage_manager_id or self.waitlist_ids.policy_id.sorted('id').shortage_manager_id[:1]
+            if user:
                 if not user.has_group('gt_back_in_stock_priority_offers.group_manager') or self.company_id not in user.company_ids:
                     raise ValidationError('Shortage activity requires a manager in this company.')
                 activity = self.env['mail.activity'].create(dict(
@@ -307,7 +311,11 @@ class AllocationBucket(models.Model):
         if operation not in ('allocation', 'expiry', 'reconcile'):
             raise ValidationError('Unsupported scheduler operation.')
         field = {'allocation':'last_allocation_run', 'expiry':'last_expiry_run', 'reconcile':'last_reconcile_run'}[operation]
-        buckets = self.search([('company_id', 'in', self.env.companies.ids)], order=field + ' asc nulls first, id', limit=min(limit, 50))
+        buckets = self.search([
+            ('company_id', 'in', self.env.companies.ids),
+            '|', ('offer_ids.allocation_held', '=', True),
+            '&', ('waitlist_ids.state', '=', 'waiting'), ('waitlist_ids.policy_id.active', '=', True),
+        ], order=field + ' asc nulls first, id', limit=min(max(limit, 1), 50))
         processed = failed = 0
         for bucket in buckets:
             scoped = bucket.with_company(bucket.company_id)
@@ -326,7 +334,8 @@ class AllocationBucket(models.Model):
             except ValidationError:
                 # Only recoverable business configuration errors are isolated.
                 # SQL, serialization, deadlock and programming failures propagate.
-                scoped._service_write({field:fields.Datetime.now(), 'last_error':'Invalid allocation configuration; manager review required.', 'operational_status':'error'})
-                scoped._event('scheduler_processing_failed', 'Bucket rejected by configuration validation.')
+                if scoped.operational_status != 'error':
+                    scoped._event('scheduler_processing_failed', 'Bucket rejected by configuration validation.')
+                scoped._service_write({field:fields.Datetime.now(), 'last_error':'Invalid allocation configuration or order demand link; manager review required.', 'operational_status':'error'})
                 failed += 1
         return dict(processed=processed, failed=failed)

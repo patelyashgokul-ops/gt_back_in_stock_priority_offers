@@ -257,7 +257,7 @@ class TestAllocation(BisCase):
         self.assertEqual(self.bucket.shortage_offer_ids, offers)
 
     def test_T91_activity(self):
-        self.bucket._service_write({'activity_user_id':self.manager.id})
+        self.policy.write({'shortage_manager_id':self.manager.id})
         self.shortage(); activity = self.bucket.shortage_activity_id
         self.assertTrue(activity)
         self.bucket._reconcile()
@@ -320,6 +320,7 @@ class TestAllocation(BisCase):
         self.invalid(lambda:self.policy.with_user(self.manager).write({'automation_enabled':True}))
 
     def test_T102_recoverable(self):
+        self.queue()
         cls = type(self.bucket)
         with patch.object(cls, '_allocate', side_effect=ValidationError('Unsafe configuration')):
             result = self.bucket._process_batch('allocation')
@@ -328,6 +329,7 @@ class TestAllocation(BisCase):
         self.assertEqual(len(self.events('scheduler_processing_failed')), 1)
 
     def test_T103_failure_propagates(self):
+        self.queue()
         with patch.object(type(self.bucket), '_allocate', side_effect=RuntimeError('Unexpected failure')):
             with self.assertRaises(RuntimeError), self.cr.savepoint():
                 self.bucket._process_batch('allocation')
