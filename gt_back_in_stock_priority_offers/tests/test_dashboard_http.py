@@ -25,6 +25,8 @@ class DashboardHttp(BrowserCleanupMixin, BisCase, HttpCase):
             if (!root.textContent.includes('No eligible customers are waiting')) throw new Error('Missing empty state');
             if (root.querySelectorAll('[data-kpi]').length !== 9) throw new Error('Incorrect restricted KPI count');
             if (root.querySelector('[data-kpi=sales]')) throw new Error('Restricted financial data visible');
+            if (root.querySelector('select[name=period]').value !== 'last30') throw new Error('Incorrect default period control');
+            if (!root.querySelector('[data-kpi=waiting] .oi[data-icon=group]')) throw new Error('Native KPI icon missing');
             if (!root.querySelector('[data-kpi=conversion]').textContent.includes('N/A')) throw new Error('Incorrect empty conversion');
             console.log('test successful');
         """)
@@ -38,7 +40,8 @@ class DashboardHttp(BrowserCleanupMixin, BisCase, HttpCase):
                 const period = root.querySelector('select[name=period]');
                 period.value = 'all'; period.dispatchEvent(new Event('change', {bubbles:true}));
                 root.querySelector('form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true}));
-                await new Promise(resolve => setTimeout(resolve, 1200));
+                await new Promise(resolve => setTimeout(resolve, 100));
+                for (let i=0; i<150 && root.getAttribute('aria-busy') !== 'false'; i++) await new Promise(resolve => setTimeout(resolve, 100));
                 if (root.getAttribute('aria-busy') !== 'false') throw new Error('Filter did not settle');
                 root.querySelector('[data-kpi=waiting]').click();
                 for (let i=0; i<100 && !document.querySelector('.o_list_view'); i++) await new Promise(resolve => setTimeout(resolve, 100));

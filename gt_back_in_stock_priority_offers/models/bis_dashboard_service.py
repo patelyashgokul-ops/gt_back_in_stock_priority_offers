@@ -51,7 +51,11 @@ class Dashboard(models.AbstractModel):
                 path = {'product_tmpl_id': 'product_id.product_tmpl_id', 'categ_id': 'product_id.categ_id'}.get(key, key)
                 domain.append((path, '=' if key != 'categ_id' else 'child_of', value))
         now = fields.Datetime.now()
-        today = fields.Date.context_today(self)
+        try:
+            tz = pytz.timezone(self.env.context.get('tz') or self.env.user.tz or 'UTC')
+        except (pytz.UnknownTimeZoneError, TypeError):
+            raise ValidationError(_('Invalid reporting timezone.'))
+        today = pytz.UTC.localize(now).astimezone(tz).date()
         period = filters.get('period', 'last30')
         if not isinstance(period, str):
             raise ValidationError(_('Invalid reporting period.'))
@@ -76,7 +80,6 @@ class Dashboard(models.AbstractModel):
             start = starts[period]
         else:
             raise ValidationError(_('Unknown reporting period.'))
-        tz = pytz.timezone(self.env.user.tz or 'UTC')
         def utc(day):
             return tz.localize(datetime.combine(day, time.min)).astimezone(pytz.UTC).replace(tzinfo=None)
         return domain, utc(start), utc(end), now
