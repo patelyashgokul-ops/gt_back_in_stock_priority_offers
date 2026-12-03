@@ -1,0 +1,10 @@
+<odoo>
+  <record id="offer_cancel_form" model="ir.ui.view"><field name="name">Priority offer cancellation</field><field name="model">gt.bis.offer.cancel</field><field name="arch" type="xml"><form string="Cancel Priority Offer">
+    <div class="alert alert-warning" role="status">Cancellation checks outstanding order and payment obligations again before releasing stock. It does not refund a payment.</div>
+    <group><field name="offer_id"/><field name="reason" placeholder="Explain why this offer is being cancelled."/></group>
+    <footer><button name="action_cancel_offer" type="object" string="Confirm Cancellation" class="btn-primary"/><button string="Keep Offer" special="cancel" class="btn-secondary"/></footer>
+  </form></field></record>
+  <record id="offer_cancel_button" model="ir.ui.view"><field name="name">Priority offer manager cancellation</field><field name="model">gt.bis.offer</field><field name="inherit_id" ref="offer_form"/><field name="arch" type="xml">
+    <xpath expr="//header" position="inside"><button name="action_cancel_priority_offer" type="object" string="Cancel Priority Offer" groups="gt_back_in_stock_priority_offers.group_manager" invisible="state not in ['active','claimed'] or not allocation_held"/></xpath>
+  </field></record>
+</odoo>

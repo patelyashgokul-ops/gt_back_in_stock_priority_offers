@@ -12,3 +12,4 @@ from . import bis_sales_report
 from . import bis_manager_activities
 from . import bis_exception_service
 from . import ir_module_module
+from . import bis_offer_cancellation

@@ -260,7 +260,7 @@ class AllocationBucket(models.Model):
         self._service_write(vals)
         return result
 
-    def _release_offer(self, offer, target='expired', now=None):
+    def _release_offer(self, offer, target='expired', now=None, reason=None):
         self._lock()
         self.ensure_one()
         offer.invalidate_recordset()
@@ -283,7 +283,7 @@ class AllocationBucket(models.Model):
                                  token_revoked_at=now, expiry_blocked=False))
         offer.waitlist_id._service_write({'state':target})
         self._event('offer_expired' if target == 'expired' else 'manual_cancellation' if target == 'cancelled' else 'offer_declined',
-                    'Safe internal lifecycle release.', offer, offer.allocated_qty, previous, target)
+                      reason if target == 'cancelled' and reason else 'Safe internal lifecycle release.', offer, offer.allocated_qty, previous, target)
         self._event('allocation_released', 'Logical hold released after obligation revalidation.', offer, offer.allocated_qty, previous, target)
         return True
 

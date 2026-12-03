@@ -1,4 +1,6 @@
 <odoo>
+  <record id="company_offer_cancel" model="ir.access"><field name="name">Offer cancellation company scope</field><field name="model_id" ref="model_gt_bis_offer_cancel"/><field name="operation">crud</field><field name="domain">[('offer_id.company_id','in',company_ids)]</field></record>
+  <record id="manage_offer_cancel" model="ir.access"><field name="name">Manager offer cancellation</field><field name="model_id" ref="model_gt_bis_offer_cancel"/><field name="operation">cru</field><field name="group_id" ref="group_manager"/><field name="domain">[(1,'=',1)]</field></record>
   <record id="company_delivery_review" model="ir.access"><field name="name">Invitation review company scope</field><field name="model_id" ref="model_gt_bis_delivery_review"/><field name="operation">crud</field><field name="domain">[('offer_id.company_id','in',company_ids)]</field></record>
   <record id="manage_delivery_review" model="ir.access"><field name="name">Manager invitation review</field><field name="model_id" ref="model_gt_bis_delivery_review"/><field name="operation">cru</field><field name="group_id" ref="group_manager"/><field name="domain">[(1,'=',1)]</field></record>
   <record id="group_financial_reporting" model="res.groups">

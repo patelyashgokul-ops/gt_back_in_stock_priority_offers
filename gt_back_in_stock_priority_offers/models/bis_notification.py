@@ -269,7 +269,7 @@ class Allocation(models.Model):
             and offer.state=='exception' and offer.failure_reason==UNCONFIRMED_INVITATION_EXPIRY)
         return super()._can_release_offer_state(offer) or reviewed
 
-    def _release_offer(self, offer, target='expired', now=None):
+    def _release_offer(self, offer, target='expired', now=None, reason=None):
         self._lock()
         offer.invalidate_recordset()
         invitation = offer.notification_ids.filtered(lambda n: n.notification_type == 'offer_invitation')[:1]
@@ -283,7 +283,7 @@ class Allocation(models.Model):
                 'Invitation window exhausted without confirmed Odoo transmission. Hold retained; deadline unchanged.', offer)
             return False
         had_token = bool(offer.token_digest)
-        released = super()._release_offer(offer, target=target, now=now)
+        released = super()._release_offer(offer, target=target, now=now, reason=reason)
         if released and had_token:
             self.env['gt.bis.website.service']._audit('token_revoked', offer.waitlist_id, offer)
         if released and target == 'expired':

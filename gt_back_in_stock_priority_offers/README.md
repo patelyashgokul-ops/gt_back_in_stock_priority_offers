@@ -102,6 +102,9 @@ Customers should use the status page and contact the store instead of paying aga
 
 Eligible offers can be declined or cancelled by an authorized action with an audit
 reason. Expiry checks outstanding order/payment obligations before releasing stock.
+Managers use **Cancel Priority Offer** on an active or claimed offer and enter a
+reason of 10–2000 characters. Outstanding or uncertain payment/order obligations
+block cancellation; reconcile them first. The action never refunds a payment.
 Expired links fail. Only safely released units rotate to the next eligible customer.
 Abandoned carts with no unresolved financial obligation can expire safely; elapsed
 time alone never proves that a payment failed.

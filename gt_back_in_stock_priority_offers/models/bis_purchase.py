@@ -128,11 +128,11 @@ class Offer(models.Model):
 class Bucket(models.Model):
     _inherit = 'gt.bis.stock.bucket'
 
-    def _release_offer(self, offer, target='expired', now=None):
+    def _release_offer(self, offer, target='expired', now=None, reason=None):
         self._lock()
         order = offer.sale_order_id
         if not order or order.gt_bis_offer_id != offer:
-            return super()._release_offer(offer, target=target, now=now)
+            return super()._release_offer(offer, target=target, now=now, reason=reason)
         now = now or fields.Datetime.now()
         if (target not in ('expired', 'declined', 'cancelled') or not offer.allocation_held
                 or offer.state not in ('active', 'claimed', 'payment_pending')
@@ -154,7 +154,7 @@ class Bucket(models.Model):
             expiry_blocked=False, token_digest=False, token_revoked_at=now, **{target + '_at': now}))
         offer.waitlist_id._service_write({'state': target})
         self._event('offer_expired' if target == 'expired' else 'offer_declined' if target == 'declined' else 'manual_cancellation',
-                    'Eligible unpaid canonical cart cancelled.', offer, offer.allocated_qty, previous, target)
+                    reason if target == 'cancelled' and reason else 'Eligible unpaid canonical cart cancelled.', offer, offer.allocated_qty, previous, target)
         self._event('allocation_released', 'Draft order safely cancelled after payment obligation checks.',
                     offer, offer.allocated_qty, previous, target)
         if had_token:

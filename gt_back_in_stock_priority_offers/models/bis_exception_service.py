@@ -71,8 +71,8 @@ class Offer(models.Model):
 class Bucket(models.Model):
     _inherit = 'gt.bis.stock.bucket'
 
-    def _release_offer(self, offer, target='expired', now=None):
-        result = super()._release_offer(offer,target=target,now=now)
+    def _release_offer(self, offer, target='expired', now=None, reason=None):
+        result = super()._release_offer(offer,target=target,now=now,reason=reason)
         if offer._delivery_review_candidate():
             offer.notification_ids.filtered(lambda n:n.notification_type=='offer_invitation')._sync_review_activity()
         return result
