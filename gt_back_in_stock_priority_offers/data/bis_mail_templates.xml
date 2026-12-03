@@ -1,0 +1,72 @@
+<odoo>
+<record id="mail_identity_verification" model="mail.template">
+    <field name="name">Priority: Verify your priority waitlist registration</field><field name="model_id" ref="model_gt_bis_notification"/>
+    <field name="subject">Verify your priority waitlist registration</field>
+    <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+    <field name="email_to">{{ object.recipient }}</field><field name="auto_delete" eval="False"/>
+    <field name="body_html" type="html"><div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:24px;color:#20354d">
+    <h2 t-out="object.website_id.name"/>
+    <p t-if="object.waitlist_id" t-out="object.waitlist_id.product_id.with_context(display_default_code=False).display_name"/>
+    <p>Verify your email for <t t-out="object.challenge_id.product_id.with_context(display_default_code=False).display_name"/>.</p>
+        <p>Your verification code: <strong t-out="ctx.get('bis_code')"/></p>
+        <p>This code expires at <t t-out="object.challenge_id.expires_at"/> UTC, after 15 minutes. Enter it in the browser where you requested verification.</p>
+        <p>Ignore this email if you did not request it.</p><p t-out="object.website_id.name"/></div></field></record>
+<record id="mail_waitlist_confirmation" model="mail.template">
+    <field name="name">Priority: You have joined the priority waitlist</field><field name="model_id" ref="model_gt_bis_notification"/>
+    <field name="subject">You have joined the priority waitlist</field>
+    <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+    <field name="email_to">{{ object.recipient }}</field><field name="auto_delete" eval="False"/>
+    <field name="body_html" type="html"><div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:24px;color:#20354d">
+    <h2 t-out="object.website_id.name"/>
+    <p t-if="object.waitlist_id" t-out="object.waitlist_id.product_id.with_context(display_default_code=False).display_name"/>
+    <p>Your waitlist registration has been confirmed.</p><p>Registered quantity: <t t-out="object.waitlist_id.requested_qty"/>.</p>
+        <p>Purchase offers are issued to eligible verified customers in registration order. Purchase opportunities depend on stock availability and are not guaranteed.</p>
+        <p>You can withdraw your waiting registration from the confirmation page during your verified session. Later, verify your email again for this product to manage your registration. Outstanding offers use the authorized offer workflow.</p><p t-out="object.website_id.name"/></div></field></record>
+<record id="mail_offer_invitation" model="mail.template">
+    <field name="name">Priority: Your priority purchase offer is available</field><field name="model_id" ref="model_gt_bis_notification"/>
+    <field name="subject">Your priority purchase offer is available</field>
+    <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+    <field name="email_to">{{ object.recipient }}</field><field name="auto_delete" eval="False"/>
+    <field name="body_html" type="html"><div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:24px;color:#20354d">
+    <h2 t-out="object.website_id.name"/>
+    <p t-if="object.waitlist_id" t-out="object.waitlist_id.product_id.with_context(display_default_code=False).display_name"/>
+    <p>Your limited priority purchase opportunity is available.</p><p>Allocated quantity: <t t-out="object.offer_id.allocated_qty"/>.</p>
+        <p>Offer expiration: <t t-out="object.offer_id.expires_at"/> UTC.</p><p><a t-att-href="ctx.get('bis_url')" style="background:#1458b3;color:white;padding:12px 20px;display:inline-block;border-radius:6px">View Your Offer</a></p>
+        <p>You must verify the email address assigned to this offer before viewing details or taking action. Checkout is unavailable during this development stage.</p><p t-out="object.website_id.name"/></div></field></record>
+<record id="mail_expiry_reminder" model="mail.template">
+    <field name="name">Priority: Your priority purchase offer expires soon</field><field name="model_id" ref="model_gt_bis_notification"/>
+    <field name="subject">Your priority purchase offer expires soon</field>
+    <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+    <field name="email_to">{{ object.recipient }}</field><field name="auto_delete" eval="False"/>
+    <field name="body_html" type="html"><div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:24px;color:#20354d">
+    <h2 t-out="object.website_id.name"/>
+    <p t-if="object.waitlist_id" t-out="object.waitlist_id.product_id.with_context(display_default_code=False).display_name"/>
+    <p>Your priority purchase opportunity expires at <t t-out="object.offer_id.expires_at"/> UTC.</p><p><a t-att-href="ctx.get('bis_url')">View Your Offer</a></p><p>Verify your email to view the offer. Current price and final totals are determined through standard checkout when available.</p><p t-out="object.website_id.name"/></div></field></record>
+<record id="mail_offer_expired" model="mail.template">
+    <field name="name">Priority: Your priority purchase offer has expired</field><field name="model_id" ref="model_gt_bis_notification"/>
+    <field name="subject">Your priority purchase offer has expired</field>
+    <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+    <field name="email_to">{{ object.recipient }}</field><field name="auto_delete" eval="False"/>
+    <field name="body_html" type="html"><div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:24px;color:#20354d">
+    <h2 t-out="object.website_id.name"/>
+    <p t-if="object.waitlist_id" t-out="object.waitlist_id.product_id.with_context(display_default_code=False).display_name"/>
+    <p>Your priority purchase offer has expired. The opportunity may be offered to the next eligible customer. You may visit this product in our store and join the waitlist again when eligible.</p><p t-out="object.website_id.name"/></div></field></record>
+<record id="mail_offer_declined" model="mail.template">
+    <field name="name">Priority: Your priority offer has been declined</field><field name="model_id" ref="model_gt_bis_notification"/>
+    <field name="subject">Your priority offer has been declined</field>
+    <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+    <field name="email_to">{{ object.recipient }}</field><field name="auto_delete" eval="False"/>
+    <field name="body_html" type="html"><div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:24px;color:#20354d">
+    <h2 t-out="object.website_id.name"/>
+    <p t-if="object.waitlist_id" t-out="object.waitlist_id.product_id.with_context(display_default_code=False).display_name"/>
+    <p>Your priority offer has been declined. If you join the waitlist again, you will receive a new queue position.</p><p t-out="object.website_id.name"/></div></field></record>
+<record id="mail_waitlist_cancelled" model="mail.template">
+    <field name="name">Priority: Your waitlist registration has been cancelled</field><field name="model_id" ref="model_gt_bis_notification"/>
+    <field name="subject">Your waitlist registration has been cancelled</field>
+    <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+    <field name="email_to">{{ object.recipient }}</field><field name="auto_delete" eval="False"/>
+    <field name="body_html" type="html"><div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:24px;color:#20354d">
+    <h2 t-out="object.website_id.name"/>
+    <p t-if="object.waitlist_id" t-out="object.waitlist_id.product_id.with_context(display_default_code=False).display_name"/>
+    <p>Your waitlist registration has been cancelled. Thank you for letting us know.</p><p t-out="object.website_id.name"/></div></field></record>
+</odoo>
