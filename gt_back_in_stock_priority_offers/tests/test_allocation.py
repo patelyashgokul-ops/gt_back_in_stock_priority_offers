@@ -22,9 +22,9 @@ class TestAllocation(BisCase):
             records |= self.registration(**dict(kw, email=email, customer_identity_key=email))
         return records
 
-    def sale(self, qty, reserve=False):
+    def sale(self, qty, reserve=False, website=True):
         order = self.env['sale.order'].create(dict(partner_id=self.partner.id,
-            company_id=self.a.id, warehouse_id=self.wa.id, website_id=self.site.id,
+            company_id=self.a.id, warehouse_id=self.wa.id, website_id=self.site.id if website else False,
             order_line=[(0, 0, dict(product_id=self.product.id, product_uom_qty=qty))]))
         order.action_confirm()
         moves = order.order_line.move_ids
@@ -67,7 +67,9 @@ class TestAllocation(BisCase):
         self.assertEqual((result['free'], result['commitments'], result['allocatable']), (4, 3, 1))
 
     def test_T56_partial(self):
-        self.stock(2); order = self.sale(3, reserve=True)
+        # Unrelated manual sales can consume more stock than is currently free.
+        # Website checkout now correctly rejects that demand in Phase 4.
+        self.stock(2); order = self.sale(3, reserve=True, website=False)
         self.assertEqual(order.order_line.move_ids.state, 'partially_available')
         result = self.bucket._availability()
         self.assertEqual((result['free'], result['commitments'], result['shortage']), (0, 1, 1))
@@ -344,8 +346,15 @@ class TestAllocation(BisCase):
         self.invalid(lambda:event.unlink(), AccessError)
 
     def test_native_order_hold_overlap(self):
-        offer = self.issued(); order = self.sale(1, reserve=False)
-        offer._engine_write({'sale_order_id':order.id, 'sale_order_line_id':order.order_line.id})
+        self.stock(1); self.registration(); offer = self.bucket._allocate()
+        self.product.list_price = 0
+        offer._rotate_token()
+        order = self.env['gt.bis.checkout.service']._accept(offer, self.site,
+            offer.customer_identity_snapshot, offer.token_digest, self.partner, {})
+        # Exercise native demand before a recoverable business finalization.
+        with patch.object(type(order), '_bis_finalize', return_value=False):
+            order.action_confirm()
+        order.order_line.move_ids._do_unreserve()
         result = self.bucket._availability()
         self.assertEqual((result['free'], result['commitments'], result['holds'], result['allocatable']), (1, 1, 0, 0))
         order.order_line.move_ids._action_assign()
@@ -426,9 +435,14 @@ class TestAllocation(BisCase):
         self.assertFalse(self.env['gt.bis.waitlist'].search([('id', '=', waiter.id), ('eligible_for_allocation', '=', True)]))
 
     def test_purchased_native_contract(self):
-        self.stock(1); order = self.sale(1)
-        offer = self.offer(state='purchased', allocation_held=False,
-                           sale_order_id=order.id, sale_order_line_id=order.order_line.id)
+        self.stock(1); self.registration(); offer = self.bucket._allocate()
+        self.site.domain = 'https://allocation.example.test'
+        self.product.list_price = 0
+        offer._rotate_token()
+        order = self.env['gt.bis.checkout.service']._accept(offer, self.site,
+            offer.customer_identity_snapshot, offer.token_digest, self.partner, {})
+        order.action_confirm()
+        order.order_line.move_ids._do_unreserve()
         self.assertFalse(offer.allocation_held)
         result = self.bucket._availability()
         self.assertEqual((result['commitments'], result['holds'], result['allocatable']), (1, 0, 0))

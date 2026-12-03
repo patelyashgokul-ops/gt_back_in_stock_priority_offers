@@ -360,11 +360,13 @@ class CustomerExperience(BisCase, MockSmtplibCase):
 
     def test_T173_purchased_reminder(self):
         self.policy.write({'reminder_enabled': True})
-        order = self.env['sale.order'].create(dict(partner_id=self.partner.id, company_id=self.a.id,
-            website_id=self.site.id, warehouse_id=self.wa.id, order_line=[(0, 0, dict(
-                product_id=self.product.id, product_uom_qty=1, price_unit=10))]))
+        self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, 1)
+        self.product.list_price = 0
+        o = self.offer(); o._rotate_token()
+        order = self.env['gt.bis.checkout.service']._accept(o, self.site,
+            o.customer_identity_snapshot, o.token_digest, self.partner, {})
         order.action_confirm()
-        o = self.offer(state='purchased', allocation_held=False, sale_order_id=order.id, sale_order_line_id=order.order_line.id)
+        self.assertEqual(o.state, 'purchased')
         self.env['gt.bis.notification']._process()
         self.assertFalse(self.env['gt.bis.notification'].search([('offer_id', '=', o.id), ('notification_type', '=', 'expiry_reminder')]))
 

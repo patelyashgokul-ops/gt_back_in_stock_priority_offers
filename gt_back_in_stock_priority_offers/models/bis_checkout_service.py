@@ -1,6 +1,7 @@
 """Private checkout authority. A JSON/RPC context cannot manufacture this object."""
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
+from odoo.tools import email_normalize
 
 
 _AUTHORITY = object()
@@ -32,7 +33,7 @@ class CheckoutService(models.AbstractModel):
             raise ValidationError('Offer cannot start checkout.')
         if offer.payment_obligation or offer.order_status_uncertain or offer.bucket_id._availability()['shortage']:
             raise ValidationError('Availability requires review.')
-        if not partner or partner != offer.partner_id:
+        if not partner or partner != offer.partner_id or email_normalize(partner.email) != identity:
             raise AccessError('Verified checkout customer required.')
         order = offer.sale_order_id
         if order:
