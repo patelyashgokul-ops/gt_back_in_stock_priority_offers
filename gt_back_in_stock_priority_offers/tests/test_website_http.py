@@ -10,7 +10,7 @@ class WebsiteHttp(BisCase, HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.site = cls.env.ref('website.default_website')
+        cls.site = cls.env['website'].search([], order='id', limit=1)
         cls.site.write({'warehouse_id': cls.wa.id, 'bis_registration_enabled': True})
         cls.policy.write({'website_id': cls.site.id})
         cls.product.product_tmpl_id.write({'is_published': True})

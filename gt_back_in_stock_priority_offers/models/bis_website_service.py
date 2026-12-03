@@ -1,5 +1,6 @@
 """Scope resolution and customer operations. All entry points are private."""
 import hmac
+import hashlib
 import secrets
 from datetime import timedelta
 from urllib.parse import urlsplit
@@ -78,14 +79,16 @@ class Offer(models.Model):
             offer.token_valid = bool(elevated.token_digest and not elevated.token_revoked_at
                 and not elevated.token_consumed_at and offer.state == 'active' and offer.expires_at > fields.Datetime.now())
 
-    def _authorize_customer(self, website, identity, digest):
+    def _authorize_customer(self, website, identity, digest, action=True):
         self.ensure_one()
         self.bucket_id._require_internal()
         if (self.website_id != website or self.company_id != website.company_id
                 or self.customer_identity_snapshot != identity or not self.token_digest
                 or not isinstance(digest, str) or not hmac.compare_digest(self.token_digest, digest)
-                or self.token_revoked_at or self.token_consumed_at or self.state != 'active'
-                or fields.Datetime.now() >= self.expires_at or not self.allocation_held):
+                or self.token_revoked_at or self.token_consumed_at
+                or self.state not in (('active',) if action else ('active', 'claimed', 'payment_pending', 'exception'))
+                or (fields.Datetime.now() >= self.expires_at and self.state not in ('payment_pending', 'exception'))
+                or not self.allocation_held):
             raise AccessError('Offer unavailable.')
         self._check_scope()
         return self
@@ -107,8 +110,12 @@ class Offer(models.Model):
             raise ValidationError('This offer requires order or payment review.')
         self.env['gt.bis.website.service']._audit('token_revoked', self.waitlist_id, self)
         self.env['gt.bis.notification']._prepare('offer_declined', offer=self)
-        self.bucket_id._allocate()
+        self.bucket_id._allocate_notified()
         return True
+
+    def _token_scope(self, raw):
+        return hashlib.sha256(('%s:%s:%s' % (
+            self.company_id.id, self.bucket_id.id, super()._token_scope(raw))).encode()).hexdigest()
 
     def _rotate_token(self):
         self.bucket_id._lock()

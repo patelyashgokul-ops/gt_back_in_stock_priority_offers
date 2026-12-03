@@ -139,12 +139,12 @@ class PriorityStock(http.Controller):
             pass
         return self._page(mode='verify', message=_(GENERIC))
 
-    def _authorized_offer(self):
+    def _authorized_offer(self, action=True):
         proof = request.session.get('bis_offer_authorized', {})
         if not proof or fields.Datetime.now() >= fields.Datetime.to_datetime(proof['until']):
             raise AccessError(_('Verification required.'))
         offer = self._env()['gt.bis.offer'].browse(proof['id']).exists()
-        offer._authorize_customer(request.website, proof['identity'], proof['digest'])
+        offer._authorize_customer(request.website, proof['identity'], proof['digest'], action=action)
         return offer, proof
 
     @http.route('/priority-stock/offer', type='http', auth='public', website=True, methods=['GET'], sitemap=False)
@@ -153,7 +153,7 @@ class PriorityStock(http.Controller):
             self._ready()
             if not request.session.get('bis_offer_authorized'):
                 return self._page(mode='exchange')
-            offer, proof = self._authorized_offer()
+            offer, proof = self._authorized_offer(action=False)
             # Price uses the visitor's standard website fiscal/pricelist context,
             # never a sudo partner or a new cart/order.
             info = request.env['product.product'].browse(offer.product_id.id)._get_combination_info_variant(add_qty=offer.allocated_qty)

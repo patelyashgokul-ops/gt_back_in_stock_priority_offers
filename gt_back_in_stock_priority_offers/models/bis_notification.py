@@ -220,6 +220,16 @@ class Mail(models.Model):
 class Allocation(models.Model):
     _inherit = 'gt.bis.stock.bucket'
 
+    def _allocate(self, *args, **kwargs):
+        issued = super()._allocate(*args, **kwargs)
+        try:
+            self._assert_production_ready()
+        except UserError:
+            return issued
+        for offer in issued:
+            self.env['gt.bis.notification']._prepare('offer_invitation', offer=offer)
+        return issued
+
     def _allocate_notified(self):
         self._require_internal()
         issued = self._allocate()

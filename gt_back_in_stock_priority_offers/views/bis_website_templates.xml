@@ -62,14 +62,18 @@
           <form action="/priority-stock/offer/identity" method="post"><input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><button type="submit">Send verification code</button></form>
         </t>
         <t t-if="mode == 'offer'">
-          <h1>Your Priority Purchase Offer</h1><p class="gt_bis_badge">Offer Available</p>
+          <h1>Your Priority Purchase Offer</h1>
+          <p t-if="offer.state == 'active'" class="gt_bis_badge">Offer Available</p>
+          <p t-if="offer.state == 'claimed'" role="status">Purchase In Progress</p>
+          <p t-if="offer.state == 'payment_pending'" role="status">Payment Under Review. Your allocation remains protected while payment is reviewed.</p>
+          <p t-if="offer.state == 'exception'" role="status">Availability Under Review</p>
           <img class="gt_bis_product_image" t-att-src="'/web/image/product.product/%s/image_512' % offer.product_id.id" alt="Product"/>
           <h2 t-out="offer.product_id.with_context(display_default_code=False).display_name"/>
           <dl><dt>Allocated Quantity</dt><dd t-out="offer.allocated_qty"/><dt>Current price</dt><dd><span t-out="price" t-options="{'widget': 'monetary', 'display_currency': currency}"/></dd><dt>Offer reference</dt><dd t-out="offer.name"/><dt>Expires</dt><dd><time t-att-datetime="expires" t-out="offer.expires_at"/></dd></dl>
-          <p class="gt_bis_countdown" role="timer" t-att-data-expires="expires" t-att-data-server-now="server_now">Offer expiration shown above</p>
+          <p t-if="offer.state == 'active'" class="gt_bis_countdown" role="timer" t-att-data-expires="expires" t-att-data-server-now="server_now" data-expired-label="Offer Expired">Offer expiration shown above</p>
           <p>Current price, taxes, delivery charges and final order totals are determined through standard checkout. This offer does not lock the price.</p>
           <p>Priority checkout is not available during this development stage.</p>
-          <form action="/priority-stock/offer/decline" method="post"><input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><p>Declining this offer will release your purchase opportunity. If you join the waitlist again, you will receive a new queue position.</p><label class="gt_bis_check"><input name="confirm" type="checkbox" value="yes" required="required"/> I confirm that I want to decline this offer.</label><button type="submit">Decline this offer</button></form>
+          <form t-if="offer.state == 'active'" action="/priority-stock/offer/decline" method="post"><input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><p>Declining this offer will release your purchase opportunity. If you join the waitlist again, you will receive a new queue position.</p><label class="gt_bis_check"><input name="confirm" type="checkbox" value="yes" required="required"/> I confirm that I want to decline this offer.</label><button type="submit">Decline this offer</button></form>
         </t>
       </main></body>
     </html>

@@ -58,8 +58,7 @@ class CustomerExperience(BisCase):
         self.invalid(lambda: self.env['gt.bis.website.service'].sudo()._scope(self.site, self.product.id))
 
     def test_T110_website(self):
-        self.product.website_id = self.site2
-        self.invalid(lambda: self.env['gt.bis.website.service'].sudo()._scope(self.site, self.product.id))
+        self.invalid(lambda: self.env['gt.bis.website.service'].sudo()._scope(self.site2, self.product.id))
 
     def test_T111_service(self):
         self.invalid(lambda: self.env['gt.bis.website.service'].sudo()._scope(self.site, self.service.id))
@@ -245,8 +244,10 @@ class CustomerExperience(BisCase):
 
     def test_T150_audit(self):
         o, n = self.notification_offer()
-        self.assertNotIn(n.mail_id.body_html, str(self.env['gt.bis.event'].search([]).mapped('reason')))
-        self.assertFalse(self.env['gt.bis.event'].search([('offer_id', '=', o.id)]).filtered(lambda e: o.token_digest in (e.reason or '')))
+        raw = re.search(r'/priority-stock/offer#[^.]+\.([A-Za-z0-9_-]+)', n.mail_id.body_html).group(1)
+        for event in self.env['gt.bis.event'].search([('offer_id', '=', o.id)]):
+            self.assertNotIn(raw, str(event.read(['name', 'reason', 'message'])))
+            self.assertNotIn(o.token_digest, str(event.read(['name', 'reason', 'message'])))
 
     def test_T151_redirect(self):
         self.site.domain = 'https://trusted.test@evil.test/path'

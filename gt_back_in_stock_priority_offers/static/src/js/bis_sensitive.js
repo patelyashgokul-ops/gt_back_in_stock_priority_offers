@@ -24,7 +24,7 @@
             const hours = Math.floor(seconds % 86400 / 3600);
             const minutes = Math.floor(seconds % 3600 / 60);
             const rest = seconds % 60;
-            timer.textContent = seconds ? `${days ? days + 'd ' : ''}${hours}h ${minutes}m ${rest}s` : 'Offer Expired';
+            timer.textContent = seconds ? `${days ? days + 'd ' : ''}${hours}h ${minutes}m ${rest}s` : timer.dataset.expiredLabel;
             if (!seconds) {
                 timer.closest('main').querySelectorAll('form button').forEach(b => { b.disabled = true; });
             }
