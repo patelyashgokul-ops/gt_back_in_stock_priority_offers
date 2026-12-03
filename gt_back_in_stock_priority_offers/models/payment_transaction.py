@@ -124,6 +124,11 @@ class PaymentTransaction(models.Model):
     def _post_process_with_lock(self):
         # Native payment.data commits provider state before calling this hook.
         # Obtain business scopes before native transaction post-processing locks.
+        if self.env.su:
+            # Native payment cron processes authoritative transactions across
+            # companies. Scope the internal environment to their real companies;
+            # never broaden a normal financial user's record permissions.
+            self = self.with_context(allowed_company_ids=(self.env.companies | self.company_id).ids)
         self.sudo().gt_bis_order_id._bis_buckets()._lock()
         return super()._post_process_with_lock()
 
