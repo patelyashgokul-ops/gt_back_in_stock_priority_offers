@@ -43,3 +43,13 @@ class Protected(models.AbstractModel):
                 raise ValidationError('An explicit matching website warehouse is required.')
             if r.policy_id.company_id != r.company_id or r.policy_id.website_id != r.website_id or r.policy_id.product_tmpl_id != r.product_id.product_tmpl_id:
                 raise ValidationError('Policy scope mismatch.')
+
+    def _export_rows(self, fields, *, _is_toplevel_call=True):
+        # Enforce this during recursive native exports as well as at the UI.
+        secrets = {'token_digest', 'token_revision', 'secret_digest', 'selector',
+                   'public_reference', 'token_issued_at', 'token_consumed_at', 'token_revoked_at'}
+        for path in fields:
+            parts = path.split('/') if isinstance(path, str) else path
+            if any(part.split('@')[0] in secrets for part in parts):
+                raise AccessError('Identity and invitation secrets cannot be exported.')
+        return super()._export_rows(fields, _is_toplevel_call=_is_toplevel_call)
