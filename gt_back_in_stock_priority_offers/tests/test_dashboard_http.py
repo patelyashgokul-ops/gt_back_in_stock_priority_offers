@@ -73,8 +73,12 @@ class DashboardHttp(BrowserCleanupMixin, BisCase, HttpCase):
                 const graph = document.querySelector('.o_switch_view.o_graph');
                 if (!graph) throw new Error('Native graph switch missing');
                 graph.click();
-                for (let i=0;i<150 && !document.querySelector('.o_graph_view');i++) await new Promise(resolve => setTimeout(resolve,100));
-                if (!document.querySelector('.o_graph_view')) throw new Error('Native graph did not render');
+                const rendered = () => {
+                    const canvas = document.querySelector('.o_graph_view canvas');
+                    return canvas && globalThis.Chart?.getChart(canvas);
+                };
+                for (let i=0;i<300 && !rendered();i++) await new Promise(resolve => setTimeout(resolve,100));
+                if (!rendered()) throw new Error('Native graph canvas did not render');
                 console.log('test successful');
             })();
         """,ready="Boolean(document.querySelector('.o_pivot_view'))",login=self.operator.login,timeout=90)
