@@ -25,6 +25,12 @@ class Offer(models.Model):
     partner_id = fields.Many2one('res.partner', check_company=True)
     email = fields.Char(required=True)
     allocated_qty = fields.Integer(required=True)
+    customer_identity_snapshot = fields.Char(readonly=True)
+    sale_order_line_id = fields.Many2one('sale.order.line', check_company=True)
+    payment_obligation = fields.Boolean(help='Unresolved financial commitment; fail closed until verified reconciliation.')
+    order_status_uncertain = fields.Boolean()
+    expiry_blocked = fields.Boolean()
+    time_expired = fields.Boolean(compute='_compute_time_expired', search='_search_time_expired')
     validity_hours_snapshot = fields.Float(required=True)
     issued_at = fields.Datetime(required=True)
     expires_at = fields.Datetime(required=True)
@@ -47,6 +53,7 @@ class Offer(models.Model):
     cancellation_reason = fields.Text()
     notes = fields.Text()
     _unresolved_unique = models.UniqueIndex('(waitlist_id) WHERE allocation_held', 'Registration already has an unresolved allocation.')
+    _identity_hold_unique = models.UniqueIndex('(bucket_id, customer_identity_snapshot) WHERE allocation_held AND customer_identity_snapshot IS NOT NULL', 'Customer already holds an offer in this stock scope.')
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -54,7 +61,25 @@ class Offer(models.Model):
         # migrations and internal transaction fixtures, never for RPC users.
         if not self.env.su:
             raise AccessError('Offer issuance is disabled in Phase 1.')
+        vals_list = [dict(v, customer_identity_snapshot=self.env['gt.bis.waitlist'].browse(v['waitlist_id']).customer_identity_key) for v in vals_list]
         return super().create(vals_list)
+
+    def _compute_time_expired(self):
+        now = fields.Datetime.now()
+        for offer in self:
+            offer.time_expired = bool(offer.expires_at and now >= offer.expires_at)
+
+    @api.model
+    def _search_time_expired(self, operator, value):
+        if operator not in ('=', '!=') or not isinstance(value, bool):
+            raise ValidationError('Unsupported time expiry search.')
+        expired = value if operator == '=' else not value
+        return [('expires_at', '<=' if expired else '>', fields.Datetime.now())]
+
+    def _engine_write(self, vals):
+        if not self.env.su:
+            raise AccessError('Internal lifecycle service required.')
+        return super()._service_write(vals)
 
     @api.constrains('company_id','website_id','warehouse_id','product_id','policy_id','bucket_id','waitlist_id','partner_id','email','allocated_qty','issued_at','expires_at','validity_hours_snapshot','state','sale_order_id','allocation_held','claimed_at','purchased_at','expired_at','declined_at','cancelled_at')
     def _validate(self):
@@ -93,6 +118,9 @@ class Offer(models.Model):
             raise ValidationError('Invalid lifecycle transition.')
         if target == 'purchased':
             raise ValidationError('Purchase completion awaits protected checkout integration.')
+        if target in ('expired', 'declined', 'cancelled'):
+            return self.bucket_id._release_offer(self, target)
+        self.bucket_id._lock()
         vals = {'state':target, 'allocation_held':target not in TERMINAL}
         timestamp = target + '_at'
         if timestamp in self._fields: vals[timestamp] = fields.Datetime.now()

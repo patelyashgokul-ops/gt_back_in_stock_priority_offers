@@ -46,8 +46,8 @@ class Waitlist(models.Model):
         for r in self:
             if not r.email_normalized or r.email_normalized != email_normalize(r.email):
                 raise ValidationError('Valid normalized email required.')
-            if r.requested_qty <= 0 or r.requested_qty > r.policy_id.offer_quantity:
-                raise ValidationError('Quantity exceeds policy limit.')
+            if r.requested_qty <= 0:
+                raise ValidationError('Positive whole requested quantity required.')
             if r.verified_at:
                 if r.customer_identity_key != r.email_normalized:
                     raise ValidationError('Verified identity must use the canonical email.')
@@ -63,7 +63,22 @@ class Waitlist(models.Model):
 
     def _eligible_for_offer(self):
         self.ensure_one()
-        return bool(self.state == 'waiting' and self.verified_at and self.customer_identity_key and self.policy_id.active and self.policy_id.allow_waitlist)
+        if not (self.state == 'waiting' and self.verified_at and self.customer_identity_key
+                and self.policy_id.active and self.policy_id.allow_waitlist and self.requested_qty > 0
+                and self.product_id.active and self.website_id.company_id == self.company_id
+                and self.website_id.warehouse_id == self.warehouse_id):
+            return False
+        try:
+            self._check_scope()
+            self.policy_id._validate()
+        except ValidationError:
+            return False
+        return not self.env['gt.bis.offer'].sudo().search_count([
+            ('bucket_id', '=', self.bucket_id.id),
+            '|', ('waitlist_id', '=', self.id),
+            ('customer_identity_snapshot', '=', self.customer_identity_key),
+            '|', ('allocation_held', '=', True), ('state', '=', 'purchased'),
+        ])
 
     @api.model
     def _expire_unverified(self):
