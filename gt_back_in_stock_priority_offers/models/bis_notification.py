@@ -6,7 +6,7 @@ from odoo.exceptions import AccessError, ValidationError, UserError
 from odoo.fields import Domain
 
 TYPES = ('identity_verification', 'waitlist_confirmation', 'offer_invitation',
-         'expiry_reminder', 'offer_expired', 'offer_declined', 'waitlist_cancelled')
+         'expiry_reminder', 'offer_expired', 'offer_declined', 'waitlist_cancelled', 'purchase_confirmation')
 
 
 class Notification(models.Model):
@@ -67,6 +67,10 @@ class Notification(models.Model):
     def _eligible(self):
         self.ensure_one()
         now = fields.Datetime.now()
+        if self.notification_type == 'purchase_confirmation':
+            offer = self.offer_id
+            return bool(offer.state == 'purchased' and offer.sale_order_id.state == 'sale'
+                        and not offer.allocation_held and offer.sale_order_id._bis_payment_complete())
         if self.notification_type == 'identity_verification':
             return bool(self.challenge_id and self.challenge_id.state == 'pending' and now < self.challenge_id.expires_at)
         if self.notification_type in ('offer_invitation', 'expiry_reminder'):

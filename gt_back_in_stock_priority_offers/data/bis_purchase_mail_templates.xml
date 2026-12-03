@@ -1,0 +1,19 @@
+<odoo>
+    <record id="mail_purchase_confirmation" model="mail.template">
+        <field name="name">Priority: Purchase confirmation</field>
+        <field name="model_id" ref="model_gt_bis_notification"/>
+        <field name="subject">Your priority purchase is confirmed</field>
+        <field name="email_from">{{ object.company_id.email_formatted or user.email_formatted }}</field>
+        <field name="email_to">{{ object.recipient }}</field><field name="auto_delete" eval="False"/>
+        <field name="body_html" type="html"><div>
+            <h2 t-out="object.website_id.name"/>
+            <p>Hello <t t-out="object.offer_id.partner_id.name"/>,</p>
+            <p>Your priority purchase is complete.</p>
+            <p><t t-out="object.offer_id.product_id.with_context(display_default_code=False).display_name"/>
+                — quantity: <t t-out="object.offer_id.allocated_qty"/></p>
+            <p>Order reference: <strong t-out="object.offer_id.sale_order_id.name"/></p>
+            <p><a t-att-href="object.website_id._bis_base_url() + object.offer_id.sale_order_id.get_portal_url()">View your order</a></p>
+            <p>Review your order for billing, delivery and order confirmation details.</p>
+        </div></field>
+    </record>
+</odoo>

@@ -1,0 +1,24 @@
+<odoo>
+    <template id="priority_checkout_action" inherit_id="gt_back_in_stock_priority_offers.customer_page">
+        <xpath expr="//p[.='Priority checkout is not available during this development stage.']" position="replace">
+            <form t-if="offer.state in ('active', 'claimed') and not availability_review" action="/priority-stock/offer/accept" method="post">
+                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                <button type="submit">Continue to Checkout</button>
+            </form>
+        </xpath>
+    </template>
+    <template id="priority_checkout_notice" inherit_id="website_sale.checkout_layout" name="Priority allocation checkout notice">
+        <xpath expr="//div[@id='wrap']" position="inside">
+            <aside t-if="request.cart and request.cart.gt_bis_offer_id" class="container alert alert-info mt-3" role="status">
+                <strong>Priority Purchase</strong>
+                <p>This checkout contains your exclusive priority purchase allocation.</p>
+                <p>You must purchase the complete allocated quantity. Original deadline:
+                    <span t-field="request.cart.gt_bis_offer_id.expires_at"/>.</p>
+                <form action="/priority-stock/ordinary-cart" method="post">
+                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                    <button type="submit" class="btn btn-outline-primary">Return to ordinary cart</button>
+                </form>
+            </aside>
+        </xpath>
+    </template>
+</odoo>

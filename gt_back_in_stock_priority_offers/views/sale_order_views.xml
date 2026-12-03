@@ -1,0 +1,32 @@
+<odoo>
+    <record id="sale_order_priority" model="ir.ui.view">
+        <field name="name">sale.order.priority.purchase</field><field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml"><xpath expr="//notebook" position="inside">
+            <page string="Priority Purchase" invisible="not gt_bis_offer_id" groups="gt_back_in_stock_priority_offers.group_operator">
+                <group><field name="gt_bis_offer_id" readonly="1"/><field name="gt_bis_waitlist_id" readonly="1"/>
+                    <field name="gt_bis_checkout_started_at"/><field name="gt_bis_payment_pending_at"/>
+                    <field name="gt_bis_exception_status"/></group>
+            </page>
+        </xpath></field>
+    </record>
+    <record id="offer_purchase_exceptions" model="ir.ui.view">
+        <field name="name">gt.bis.offer.purchase.exceptions</field><field name="model">gt.bis.offer</field>
+        <field name="inherit_id" ref="offer_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside"><button name="action_recheck_purchase" type="object" string="Recheck purchase" groups="gt_back_in_stock_priority_offers.group_manager"/></xpath>
+            <xpath expr="//sheet" position="inside"><group string="Payment and order reconciliation">
+                <field name="payment_started_at"/><field name="payment_obligation"/><field name="expiry_blocked"/>
+                <field name="payment_exception"/><field name="last_payment_reconciled_at"/>
+                <field name="failure_reason"/><field name="stock_shortage"/>
+            </group></xpath>
+        </field>
+    </record>
+    <record id="offer_purchase_exception_filter" model="ir.ui.view">
+        <field name="name">gt.bis.offer.purchase.exception.search</field><field name="model">gt.bis.offer</field>
+        <field name="inherit_id" ref="offer_search"/>
+        <field name="arch" type="xml"><xpath expr="//search" position="inside">
+            <filter name="purchase_exception" string="Payment exceptions" domain="[('payment_exception','!=',False)]"/>
+        </xpath></field>
+    </record>
+</odoo>

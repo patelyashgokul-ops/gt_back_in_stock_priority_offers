@@ -78,7 +78,9 @@ class SaleOrder(models.Model):
             return
         proof = request.session.get('bis_offer_authorized', {})
         if (proof.get('id') != offer.id or proof.get('identity') != offer.customer_identity_snapshot
-                or request.env.website != offer.website_id):
+                or request.env.website != offer.website_id
+                or not proof.get('until') or fields.Datetime.now() >= fields.Datetime.to_datetime(proof['until'])
+                or proof.get('digest') != offer.token_digest or not offer.token_digest):
             raise AccessError('Verified priority checkout session required.')
         if not request.env.user._is_public() and request.env.user.partner_id != offer.partner_id:
             raise AccessError('Sign in with the authorized priority customer account.')
@@ -172,6 +174,7 @@ class SaleOrder(models.Model):
         return not self.gt_bis_offer_id and super()._allow_express_checkout()
 
     def action_confirm(self):
+        self.check_access('write')
         protected = self.filtered(lambda o: o.website_id and o._bis_buckets())
         protected._bis_buckets()._lock()
         for order in protected:
@@ -184,6 +187,26 @@ class SaleOrder(models.Model):
             if order.gt_bis_offer_id:
                 order._bis_finalize()
         return result
+
+    def action_cancel(self):
+        self.check_access('write')
+        buckets = self._bis_buckets()
+        buckets._lock()
+        result = super().action_cancel()
+        for order in self.sudo().filtered(lambda o: o.gt_bis_offer_id.state == 'purchased'):
+            order.gt_bis_offer_id.bucket_id._event('purchase_cancelled',
+                'Standard order cancelled after purchase; purchase history and authorization remain consumed.', order.gt_bis_offer_id)
+        return result
+
+    def _recompute_prices(self):
+        protected = self.sudo().filtered('gt_bis_offer_id')
+        protected._bis_assert_mutable()
+        return super(SaleOrder, internal(self.sudo()) if protected else self)._recompute_prices()
+
+    def _recompute_taxes(self):
+        protected = self.sudo().filtered('gt_bis_offer_id')
+        protected._bis_assert_mutable()
+        return super(SaleOrder, internal(self.sudo()) if protected else self)._recompute_taxes()
 
     def _bis_payment_complete(self):
         self.ensure_one()
@@ -203,7 +226,7 @@ class SaleOrder(models.Model):
             raise ValidationError('Standard order and payment completion required.')
         line = offer.sale_order_line_id
         moves = line.move_ids.filtered(lambda m: m.state not in ('draft', 'cancel'))
-        if not moves or sum(m.product_uom._compute_quantity(m.product_uom_qty, offer.product_id.uom_id)
+        if not moves or sum(m.uom_id._compute_quantity(m.product_uom_qty, offer.product_id.uom_id)
                             for m in moves if m.location_id in offer.bucket_id._stock_locations()) < offer.allocated_qty:
             raise ValidationError('Native stock demand could not be verified.')
         # The allocator has already overlapped this logical hold with confirmed demand.

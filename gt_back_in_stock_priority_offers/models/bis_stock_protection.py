@@ -1,8 +1,31 @@
 from odoo import models
+from odoo.exceptions import AccessError, ValidationError
+from odoo.http import request
 
 
 class Website(models.Model):
     _inherit = 'website'
+
+    def _get_and_cache_current_cart(self):
+        # Validate before native login handling can replace the order customer.
+        selected = self.env['sale.order'].sudo().browse(request.session.get('sale_order_id') or []).exists()
+        if selected.gt_bis_offer_id:
+            try:
+                selected._bis_check_session()
+                selected._bis_validate()
+            except (AccessError, ValidationError):
+                self.sale_reset()
+                request.session['sale_order_id'] = False
+                return self.env['sale.order'].sudo()
+        order = super()._get_and_cache_current_cart()
+        if order.gt_bis_offer_id:
+            try:
+                order._bis_check_session()
+            except AccessError:
+                self.sale_reset()
+                request.session['sale_order_id'] = False
+                return self.env['sale.order'].sudo()
+        return order
 
     def _get_product_available_qty(self, product, *, warehouse_id=None, **kwargs):
         native = super()._get_product_available_qty(product, warehouse_id=warehouse_id, **kwargs)
