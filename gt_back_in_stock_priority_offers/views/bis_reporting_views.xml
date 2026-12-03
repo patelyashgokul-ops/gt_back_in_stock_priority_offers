@@ -1,0 +1,27 @@
+<odoo>
+  <record id="waitlist_graph" model="ir.ui.view"><field name="name">Waitlist demand graph</field><field name="model">gt.bis.waitlist</field><field name="arch" type="xml"><graph string="Waitlist Demand"><field name="product_id"/><field name="requested_qty" type="measure"/></graph></field></record>
+  <record id="waitlist_pivot" model="ir.ui.view"><field name="name">Waitlist demand pivot</field><field name="model">gt.bis.waitlist</field><field name="arch" type="xml"><pivot string="Waitlist Demand"><field name="product_id" type="row"/><field name="website_id" type="col"/><field name="requested_qty" type="measure"/></pivot></field></record>
+  <record id="offer_graph" model="ir.ui.view"><field name="name">Offer performance graph</field><field name="model">gt.bis.offer</field><field name="arch" type="xml"><graph string="Offer Performance"><field name="state"/><field name="purchased_count" type="measure"/><field name="resolved_count" type="measure"/><field name="unresolved_count" type="measure"/></graph></field></record>
+  <record id="offer_pivot" model="ir.ui.view"><field name="name">Offer performance pivot</field><field name="model">gt.bis.offer</field><field name="arch" type="xml"><pivot string="Offer Performance"><field name="product_id" type="row"/><field name="website_id" type="col"/><field name="purchased_count" type="measure"/><field name="resolved_count" type="measure"/><field name="unresolved_count" type="measure"/></pivot></field></record>
+  <record id="report_offer_search" model="ir.ui.view"><field name="name">Offer reporting dates</field><field name="model">gt.bis.offer</field><field name="inherit_id" ref="offer_search"/><field name="arch" type="xml"><xpath expr="//search" position="inside">
+    <field name="website_id"/><field name="warehouse_id"/><field name="company_id"/><field name="product_tmpl_id"/><field name="categ_id"/>
+    <filter name="issued_date" string="Issuance Date" date="issued_at"/>
+    <filter name="completion_date" string="Purchase Completion Date" date="purchased_at"/>
+    <filter name="expired_date" string="Safe Expiry Date" date="expired_at"/>
+    <filter name="group_issued" string="Issued Month" context="{'group_by':'issued_at:month'}"/>
+    <filter name="group_purchased" string="Completed Month" context="{'group_by':'purchased_at:month'}"/>
+    <filter name="group_category" string="Product Category" context="{'group_by':'categ_id'}"/>
+  </xpath></field></record>
+  <record id="report_waitlist_search" model="ir.ui.view"><field name="name">Demand reporting dates</field><field name="model">gt.bis.waitlist</field><field name="inherit_id" ref="waitlist_search"/><field name="arch" type="xml"><xpath expr="//search" position="inside">
+    <field name="website_id"/><field name="warehouse_id"/><field name="company_id"/>
+    <filter name="registration_date" string="Registration Date" date="registered_at"/>
+    <filter name="verification_date" string="Verification Date" date="verified_at"/>
+    <filter name="group_registered" string="Registration Month" context="{'group_by':'registered_at:month'}"/>
+  </xpath></field></record>
+  <record id="action_demand_report" model="ir.actions.act_window"><field name="name">Product Demand</field><field name="res_model">gt.bis.waitlist</field><field name="view_mode">pivot,graph,list,form</field><field name="domain">[('eligible_for_allocation','=',True)]</field></record>
+  <record id="action_offer_report" model="ir.actions.act_window"><field name="name">Offer Performance</field><field name="res_model">gt.bis.offer</field><field name="view_mode">pivot,graph,list,form</field></record>
+  <record id="action_website_report" model="ir.actions.act_window"><field name="name">Website Performance</field><field name="res_model">gt.bis.offer</field><field name="view_mode">pivot,graph,list,form</field><field name="context">{'group_by':['website_id','state']}</field></record>
+  <record id="sales_report_list" model="ir.ui.view"><field name="name">Offer-linked sales values</field><field name="model">gt.bis.sales.report</field><field name="arch" type="xml"><list create="false" edit="false" delete="false"><field name="offer_id"/><field name="product_id"/><field name="company_id"/><field name="website_id"/><field name="warehouse_id"/><field name="sale_order_id"/><field name="purchased_at"/><field name="confirmation_date"/><field name="order_state"/><field name="currency_id"/><field name="untaxed_value"/></list></field></record>
+  <record id="sales_report_search" model="ir.ui.view"><field name="name">Offer-linked sales filters</field><field name="model">gt.bis.sales.report</field><field name="arch" type="xml"><search><field name="product_id"/><field name="website_id"/><field name="company_id"/><field name="currency_id"/><filter name="completed" string="Completed Date" date="purchased_at"/><filter name="confirmed" string="Currently Confirmed" domain="[('order_state','=','sale')]"/><filter name="cancelled" string="Subsequently Cancelled" domain="[('order_state','=','cancel')]"/><filter name="currency" string="Currency" context="{'group_by':'currency_id'}"/><filter name="company" string="Company" context="{'group_by':'company_id'}"/></search></field></record>
+  <record id="action_sales_report" model="ir.actions.act_window"><field name="name">Offer-Linked Sales Value</field><field name="res_model">gt.bis.sales.report</field><field name="view_mode">list</field></record>
+</odoo>

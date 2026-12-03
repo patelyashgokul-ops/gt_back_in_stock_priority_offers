@@ -12,4 +12,12 @@
     <field name="name">Priority operator incident reports</field><field name="model_id" ref="model_gt_bis_exception_report"/>
     <field name="operation">r</field><field name="group_id" ref="group_operator"/><field name="domain">[(1, '=', 1)]</field>
   </record>
+  <record id="company_sales_report" model="ir.access">
+    <field name="name">Priority sales report company isolation</field><field name="model_id" ref="model_gt_bis_sales_report"/>
+    <field name="operation">crud</field><field name="domain">[('company_id', 'in', company_ids)]</field>
+  </record>
+  <record id="read_sales_report" model="ir.access">
+    <field name="name">Priority financial report read</field><field name="model_id" ref="model_gt_bis_sales_report"/>
+    <field name="operation">r</field><field name="group_id" ref="group_financial_reporting"/><field name="domain">[(1, '=', 1)]</field>
+  </record>
 </odoo>

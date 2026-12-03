@@ -8,3 +8,4 @@ from . import bis_purchase, payment_transaction, bis_stock_protection
 from . import bis_readiness
 from . import bis_gateway
 from . import bis_reporting, bis_exception_report, bis_dashboard_service
+from . import bis_sales_report
