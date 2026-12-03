@@ -22,7 +22,9 @@ class PaymentTransaction(models.Model):
             ids = self._fields['sale_order_ids'].convert_to_cache(vals.get('sale_order_ids', []), self.browse())
             orders = self.env['sale.order'].sudo().browse(ids)
             protected = orders.filtered(lambda o: o.website_id and o._bis_buckets())
-            if protected and vals.get('operation') not in ('refund', 'validation'):
+            if protected and vals.get('operation') not in ('refund', 'online_direct', 'online_redirect', 'online_token'):
+                raise ValidationError('This payment operation is not supported for protected inventory checkout.')
+            if protected and vals.get('operation') != 'refund':
                 if not self.env.su or len(orders) != 1:
                     raise AccessError('Protected website payments require one authorized order.')
                 order = protected

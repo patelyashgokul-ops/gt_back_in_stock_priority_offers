@@ -325,6 +325,8 @@ class PriorityCheckoutCase(BisCase):
         offer, order = self.accept()
         unsupported = self.env['payment.provider'].create(dict(name='Unverified method', code='none', company_id=self.a.id))
         self.invalid(lambda: self.payment(order, provider_id=unsupported.id))
+        self.invalid(lambda: self.payment(order, operation='validation'))
+        self.invalid(lambda: self.payment(order, operation='offline'))
         self.assertFalse(offer.payment_obligation)
 
     def test_T230_zero_total(self):
