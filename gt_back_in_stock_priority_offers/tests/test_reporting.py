@@ -246,7 +246,7 @@ class ReportingCase(BisCase):
     def test_T316_native_pricelist_discount(self):
         pricelist = self.env['product.pricelist'].create(dict(name='Reporting native discount',
             currency_id=self.a.currency_id.id, item_ids=[(0,0,dict(applied_on='1_product',
-                product_tmpl_id=self.product.product_tmpl_id.id, compute_price='percentage', percent_price=20))]))
+                product_tmpl_id=self.product.product_tmpl_id.id, compute_price='discount', price_discount=20))]))
         offer = self.offer(self.customer('discount')); offer._rotate_token()
         order = self.env['gt.bis.checkout.service']._accept(offer, self.site,
             offer.customer_identity_snapshot, offer.token_digest, offer.partner_id, {'pricelist_id':pricelist.id})
