@@ -3,6 +3,7 @@ import math
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 from odoo.http import request
+from odoo.tools import email_normalize
 
 from .bis_checkout_service import authorized, internal
 
@@ -120,6 +121,7 @@ class SaleOrder(models.Model):
             offer._check_scope()
             if (order.company_id != offer.company_id or order.website_id != offer.website_id
                     or order.warehouse_id != offer.warehouse_id or order.partner_id != offer.partner_id
+                    or email_normalize(order.partner_id.email) != offer.customer_identity_snapshot
                     or offer.customer_identity_snapshot != offer.waitlist_id.customer_identity_key):
                 raise ValidationError('Priority order scope or customer mismatch.')
             if (not offer.allocation_held or offer.state not in ('active', 'claimed', 'payment_pending')
@@ -235,6 +237,12 @@ class SaleOrder(models.Model):
         protected = self.sudo().filtered('gt_bis_offer_id')
         protected._bis_assert_mutable()
         return super(SaleOrder, internal(self.sudo()) if protected else self)._recompute_prices()
+
+    def _update_address(self, partner_id, fnames=None):
+        result = super()._update_address(partner_id, fnames=fnames)
+        for order in self.filtered('gt_bis_offer_id'):
+            order._bis_validate(stock=False)
+        return result
 
     def _recompute_taxes(self):
         protected = self.sudo().filtered('gt_bis_offer_id')

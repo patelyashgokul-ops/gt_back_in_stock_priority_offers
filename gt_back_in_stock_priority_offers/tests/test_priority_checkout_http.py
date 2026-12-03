@@ -16,6 +16,7 @@ class PriorityCheckoutHttp(BisCase, HttpCase):
         cls.site.write({'warehouse_id': cls.wa.id, 'bis_registration_enabled': True})
         cls.policy.website_id = cls.site
         cls.product.is_published = True
+        cls.service.is_published = True
 
     def gate(self):
         return patch.object(type(self.env['gt.bis.stock.bucket']), '_assert_production_ready', return_value=None)
@@ -91,7 +92,7 @@ class PriorityCheckoutHttp(BisCase, HttpCase):
 
     def test_acceptance_post_and_csrf(self):
         self.assertEqual(self.url_open('/priority-stock/offer/accept').status_code, 405)
-        self.assertEqual(self.url_open('/priority-stock/offer/accept', data={}).status_code, 400)
+        self.assertEqual(self.url_open('/priority-stock/offer/accept', data={'invalid': 'request'}).status_code, 400)
 
     def test_T274_mobile_offer_action(self):
         # Odoo's real Chromium harness; no HTTP response is replaced.
