@@ -77,8 +77,10 @@ class Offer(models.Model):
                 self._payment_exception('Confirmed order could not transfer its logical hold. Review payment, identity and native demand.')
             return
         if positive.filtered(lambda t: t.state == 'done'):
-            # Run the standard payment post-processing, never fabricate order/payment states.
-            positive.filtered(lambda t: t.state == 'done')._post_process_with_lock()
+            # Financial post-processing may already be complete while fulfillment
+            # was blocked. Re-run only the idempotent native confirmation check;
+            # do not repeat accounting or manufacture transaction state.
+            positive.filtered(lambda t: t.state == 'done')._check_amount_and_confirm_order()
             return
         unresolved = transactions.filtered(lambda t: t.state in ('draft', 'pending', 'authorized'))
         if unresolved:

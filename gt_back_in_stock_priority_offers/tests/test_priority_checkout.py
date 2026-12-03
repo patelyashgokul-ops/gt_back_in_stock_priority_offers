@@ -291,6 +291,18 @@ class PriorityCheckoutCase(BisCase):
         self.assertTrue(offer.allocation_held)
         self.assertNotEqual(offer.state, 'purchased')
 
+    def test_native_authorization_capture(self):
+        self.provider.capture_manually = True
+        offer, order = self.accept(); tx = self.payment(order)
+        self.process(tx)
+        self.assertEqual(tx.state, 'authorized')
+        capture = tx._capture()
+        capture.with_context(payment_safe_write=True)._process(dict(reference=capture.reference,
+            simulated_state='done', manual_capture=True))
+        (capture | tx)._post_process_with_lock()
+        self.assertEqual(tx.state, 'done')
+        self.assertEqual(offer.state, 'purchased')
+
     def test_T235_reservation_transfer(self):
         offer, order = self.accept(); tx = self.payment(order)
         before = self.bucket._availability()['allocatable']
@@ -312,6 +324,19 @@ class PriorityCheckoutCase(BisCase):
         self.assertNotEqual(offer.state, 'purchased')
         self.assertTrue(offer.allocation_held)
         self.assertTrue(offer.payment_exception)
+
+    def test_paid_stock_exception_recovery(self):
+        offer, order = self.accept(); tx = self.payment(order)
+        self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, -10)
+        self.process(tx)
+        self.assertEqual(tx.state, 'done')
+        self.assertTrue(tx.is_post_processed)
+        self.assertTrue(offer.payment_exception)
+        self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, 1)
+        offer._reconcile_purchase()
+        self.assertEqual(order.state, 'sale')
+        self.assertEqual(offer.state, 'purchased')
+        self.assertFalse(offer.payment_exception)
 
     def test_T241_cancellation_history(self):
         offer, order = self.accept(); tx = self.payment(order); self.process(tx)
