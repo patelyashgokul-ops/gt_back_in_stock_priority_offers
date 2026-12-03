@@ -28,12 +28,17 @@ class Waitlist(models.Model):
     state = fields.Selection(STATES, default='unverified', required=True)
     offer_ids = fields.One2many('gt.bis.offer','waitlist_id')
     offer_count = fields.Integer(compute='_count_offers')
+    eligible_for_allocation = fields.Boolean(compute='_compute_eligibility', help='Current eligibility snapshot; does not guarantee stock or a queue position.')
     cancellation_reason = fields.Text()
     notes = fields.Text()
     _identity_unique = models.UniqueIndex("(bucket_id, customer_identity_key) WHERE customer_identity_key IS NOT NULL AND state IN ('waiting','offered')", 'Identity already registered in this stock scope.')
 
     def _count_offers(self):
         for r in self: r.offer_count = len(r.offer_ids)
+
+    def _compute_eligibility(self):
+        for record in self:
+            record.eligible_for_allocation = record._eligible_for_offer()
 
     @api.model_create_multi
     def create(self, vals_list):

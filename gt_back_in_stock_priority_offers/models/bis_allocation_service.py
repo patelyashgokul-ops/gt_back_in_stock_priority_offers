@@ -6,10 +6,10 @@ isolated tests exercise these private services using a superuser environment.
 import math
 from datetime import timedelta
 
-from psycopg2.errors import SerializationFailure, UniqueViolation
+from psycopg2.errors import UniqueViolation
 
 from odoo import api, fields, models
-from odoo.exceptions import AccessError, ValidationError, UserError
+from odoo.exceptions import AccessError, ConcurrencyError, ValidationError, UserError
 
 
 class AllocationBucket(models.Model):
@@ -66,8 +66,10 @@ class AllocationBucket(models.Model):
                 with self.env.cr.savepoint():
                     bucket = self.create(dict(company_id=company.id, warehouse_id=warehouse.id, product_id=product.id))
             except UniqueViolation as error:
+                if error.diag.constraint_name != 'gt_bis_stock_bucket_scope_unique':
+                    raise
                 # The winner may not be visible in this transaction's snapshot.
-                raise SerializationFailure('Retry concurrent canonical bucket creation') from error
+                raise ConcurrencyError('Retry concurrent canonical bucket creation') from error
         bucket._lock()
         return bucket
 
@@ -76,7 +78,7 @@ class AllocationBucket(models.Model):
         wh = self.warehouse_id
         root = wh.view_location_id
         stock = wh.lot_stock_id
-        if not self.active or not wh.active or not root or not stock or stock.usage != 'internal' or stock.company_id != self.company_id or not stock.parent_path.startswith(root.parent_path):
+        if not self.active or not wh.active or not root or root.usage != 'view' or root.company_id != self.company_id or not stock or stock.usage != 'internal' or stock.company_id != self.company_id or not stock.parent_path.startswith(root.parent_path):
             raise ValidationError('Unsafe warehouse stock hierarchy.')
         # Check all warehouses, including archived ones: configurations can be
         # changed outside this addon. Recheck at every protected operation.
