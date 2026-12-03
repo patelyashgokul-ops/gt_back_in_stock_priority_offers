@@ -57,7 +57,8 @@ class Offer(models.Model):
             reviewed._engine_write({'state':'active'})
             if not reviewed.bucket_id._release_offer(reviewed):
                 raise ValidationError(_('The existing lifecycle service could not safely release this invitation hold.'))
-            for notification in self.notification_ids.filtered(lambda n:n.state in ('created','queued','failed','unknown')):
+            for notification in self.notification_ids.filtered(lambda n:n.notification_type in ('offer_invitation','expiry_reminder')
+                    and n.state in ('created','queued','failed','unknown')):
                 if notification.mail_id:
                     notification.mail_id.sudo().write({'state':'cancel','body_html':''})
                 notification._service_write({'state':'cancelled'})

@@ -11,3 +11,4 @@ from . import test_dashboard_http
 from . import test_sales_demonstration
 from . import test_reporting_performance
 from . import test_demo_data
+from . import test_exception_resolution
