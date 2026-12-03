@@ -53,3 +53,12 @@ class Protected(models.AbstractModel):
             if any(part.split('@')[0] in secrets for part in parts):
                 raise AccessError('Identity and invitation secrets cannot be exported.')
         return super()._export_rows(fields, _is_toplevel_call=_is_toplevel_call)
+
+    @api.model
+    def fields_get(self, allfields=None, attributes=None):
+        result = super().fields_get(allfields=allfields, attributes=attributes)
+        for name in ('token_digest', 'token_revision', 'secret_digest', 'selector',
+                     'public_reference', 'token_issued_at', 'token_consumed_at', 'token_revoked_at'):
+            if name in result:
+                result[name]['exportable'] = False
+        return result

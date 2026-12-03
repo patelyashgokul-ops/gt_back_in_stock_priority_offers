@@ -95,9 +95,7 @@ class Dashboard(models.AbstractModel):
         domain, start, end, now = self._filters({} if filters is None else filters)
         Offer, Wait = self.env['gt.bis.offer'], self.env['gt.bis.waitlist']
         waiting = domain + [('eligible_for_allocation', '=', True)]
-        eligible = domain + [('state', 'in', ['active', 'claimed']), ('expires_at', '>', now),
-            ('allocation_held', '=', True), ('payment_obligation', '=', False), ('payment_exception', '=', False),
-            ('expiry_blocked', '=', False), ('order_status_uncertain', '=', False), ('bucket_id.shortage_open', '=', False)]
+        eligible = domain + Offer._purchase_eligible_domain(now)
         pending = domain + ['|', ('payment_obligation', '=', True), ('payment_exception', '!=', False)]
         cohort = self._period(domain, 'issued_at', start, end)
         purchased = self._period(domain + [('state', '=', 'purchased'), ('purchased_at', '!=', False)], 'purchased_at', start, end)
@@ -137,7 +135,8 @@ class Dashboard(models.AbstractModel):
         if financial:
             card('sales', _('Offer-Linked Sales Value'), Offer._name, purchased + [('sale_order_id.state', '=', 'sale')],
                 _('Period · completed purchases, currently confirmed'), 'money',
-                ' · '.join('%s %s' % (row['formatted'], row['currency']) for row in sales['companies']) or '0',
+                ' · '.join('%s: %s %s' % (row['company'], row['formatted'], row['currency']) for row in sales['companies'])
+                    or (_('N/A · historical rate missing') if sales['missing_rate_companies'] else '0'),
                 _('Confirmed eligible product-line untaxed value after standard line discounts; excludes delivery, cancelled orders and unrelated lines. Not collected cash or accounting revenue.'))
         exceptions = self._exception_domain(domain)
         card('exceptions', _('Operational Exceptions'), 'gt.bis.exception.report', exceptions, _('Current unresolved incidents'), 'exclamation-triangle')

@@ -23,7 +23,7 @@
         <section aria-label="Key Performance Indicators" class="bis_kpis">
           <button t-foreach="this.state.data.cards" t-as="card" t-key="card.key" class="bis_kpi" t-att-data-kpi="card.key" t-att-title="card.help" t-on-click="() => this.open(card.action)">
             <span class="bis_kpi_heading"><i t-att-class="'fa fa-' + card.icon" aria-hidden="true"/><span t-esc="card.label"/></span>
-            <strong t-esc="card.value"/><small t-esc="card.basis"/>
+            <strong t-esc="this.cardValue(card)"/><small t-esc="card.basis"/>
           </button>
         </section>
         <p class="bis_basis"><t t-esc="this.state.data.unique_customers"/> unique waiting customer identities within companies. Registration counts may include demand on multiple products. Operational snapshots ignore the reporting period.</p>
@@ -36,7 +36,7 @@
           </section>
           <section class="bis_panel"><h2>Product Demand</h2><p>Top 10 variants by current eligible requested quantity</p>
             <p t-if="!this.state.data.demand.length" class="bis_empty">No eligible customers are waiting in this scope.</p>
-            <div t-foreach="this.state.data.demand" t-as="product" t-key="product.id" class="bis_demand"><button class="btn btn-link text-start p-0" t-on-click="() => this.open(product.action)" t-esc="product.name"/><span><strong t-esc="product.quantity"/> <t t-esc="product.uom"/> · <t t-esc="product.registrations"/> registrations</span><small>Oldest: <t t-esc="this.date(product.oldest)"/></small></div>
+            <div t-foreach="this.state.data.demand" t-as="product" t-key="product.id" class="bis_demand"><button class="btn btn-link text-start p-0" t-on-click="() => this.open(product.action)" t-esc="product.name"/><span><strong t-esc="product.quantity"/> <t t-esc="product.uom"/> · <t t-esc="product.registrations"/> registrations</span><div class="bis_track" aria-hidden="true"><span class="bis_bar" t-att-style="this.bar(product.quantity, this.demandMaximum)"/></div><small>Oldest: <t t-esc="this.date(product.oldest)"/></small></div>
             <p class="bis_basis">Requested demand is not confirmed Sales Order demand. Shared warehouses use one stock bucket.</p><button class="btn btn-link px-0" t-on-click="() => this.open(this.state.data.actions.demand)">View Demand Analysis</button>
           </section>
           <section class="bis_panel bis_wide"><h2>Upcoming Expirations</h2><p>Current eligible offers · nearest deadlines in the next 24 hours</p>
@@ -52,14 +52,14 @@
             </tbody></table></div><button class="btn btn-link px-0" t-on-click="() => this.open(this.state.data.actions.exceptions)">View All Exceptions</button>
           </section>
           <section class="bis_panel"><h2>Offer Activity and Expiry Trends</h2><p>Actual event dates · latest 31 active days shown</p><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Date</th><th t-foreach="this.series" t-as="series" t-key="series[0]" t-esc="series[1]"/></tr></thead><tbody>
-            <tr t-foreach="this.activityDays" t-as="day" t-key="day.date"><td t-esc="day.date"/><td t-foreach="this.series" t-as="series" t-key="series[0]"><span class="bis_trend_cell" t-esc="day[series[0]] || 0"/></td></tr>
+            <tr t-foreach="this.activityDays" t-as="day" t-key="day.date"><td t-esc="day.date"/><td t-foreach="this.series" t-as="series" t-key="series[0]"><span class="bis_trend_cell" t-esc="day[series[0]] || 0"/><div class="bis_track" aria-hidden="true"><span class="bis_bar" t-att-style="this.bar(day[series[0]] || 0, this.activityMaximum)"/></div></td></tr>
             <tr t-if="!this.activityDays.length"><td colspan="6" class="bis_empty">No dated activity in this period.</td></tr>
           </tbody></table></div><p class="bis_basis">Event activity is separate from issuance-cohort conversion. Expired and declined counts do not establish a cause.</p></section>
           <section t-if="this.state.data.sales" class="bis_panel"><h2>Offer-Linked Sales Value</h2><p>Untaxed eligible product lines · current confirmed orders</p>
             <p t-foreach="this.state.data.sales.missing_rate_companies" t-as="company" t-key="company" class="alert alert-warning">Historical exchange rate missing: <t t-esc="company"/>. Company total withheld; original currency values remain available.</p>
             <p t-if="!this.state.data.sales.original.length" class="bis_empty">No confirmed offer-linked sales in this period.</p>
             <p t-foreach="this.state.data.sales.original" t-as="row" t-key="row.company_id + ':' + row.currency_id"><t t-esc="row.company"/> · <strong t-esc="this.money(row)"/> <t t-esc="row.currency"/></p>
-            <h3>Sales trend by completion date</h3><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Date</th><th>Company</th><th>Currency</th><th>Untaxed value</th></tr></thead><tbody><tr t-foreach="this.state.data.sales.trend" t-as="row" t-key="row.date + ':' + row.company_id + ':' + row.currency_id"><td t-esc="row.date"/><td t-esc="row.company"/><td t-esc="row.currency"/><td t-esc="this.money(row)"/></tr></tbody></table></div>
+            <h3>Sales trend by completion date</h3><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Date</th><th>Company</th><th>Currency</th><th>Untaxed value</th></tr></thead><tbody><tr t-foreach="this.state.data.sales.trend" t-as="row" t-key="row.date + ':' + row.company_id + ':' + row.currency_id"><td t-esc="row.date"/><td t-esc="row.company"/><td t-esc="row.currency"/><td><t t-esc="this.money(row)"/><div class="bis_track" aria-hidden="true"><span class="bis_bar" t-att-style="this.bar(row.amount, this.salesMaximum(row))"/></div></td></tr></tbody></table></div>
             <p class="bis_basis">Company conversion uses order confirmation date. Separate company totals; no cross-currency raw sum. Excludes delivery, cancelled orders and unrelated lines. Refunds are not subtracted.</p>
           </section>
           <section class="bis_panel"><h2>Recent Activity</h2><ol class="bis_timeline"><li t-foreach="this.state.data.events" t-as="event" t-key="event.id"><span t-esc="event.label || event.event_type"/><small><t t-esc="this.date(event.event_datetime)"/> · <t t-esc="event.product_id ? event.product_id[1] : '—'"/></small></li></ol><p t-if="!this.state.data.events.length" class="bis_empty">No audit activity in this scope.</p></section>

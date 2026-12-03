@@ -74,8 +74,19 @@ export class BisDashboard extends Component {
     }
     date(value) { return value ? formatDateTime(deserializeDateTime(value)) : "—"; }
     money(row) { return formatMonetary(row.amount, { currencyId: row.currency_id }); }
+    cardValue(card) {
+        if (card.key !== "sales") { return card.value; }
+        const sales = this.state.data.sales;
+        const values = sales.companies.map((row) => `${row.company}: ${this.money(row)}`).join(" · ");
+        return values || (sales.missing_rate_companies.length ? _t("N/A · historical rate missing") : this.money({amount: 0}));
+    }
     bar(value, maximum) { return `width:${maximum ? Math.max(0, value / maximum * 100) : 0}%`; }
     get totalOutcomes() { return this.state.data.outcomes.reduce((sum, row) => sum + row.count, 0); }
+    get demandMaximum() { return Math.max(0, ...this.state.data.demand.map((row) => row.quantity)); }
+    get activityMaximum() { return Math.max(0, ...this.activityDays.flatMap((day) => this.series.map(([key]) => day[key] || 0))); }
+    salesMaximum(row) {
+        return Math.max(0, ...this.state.data.sales.trend.filter((item) => item.company_id === row.company_id && item.currency_id === row.currency_id).map((item) => item.amount));
+    }
     get activityDays() {
         const days = new Map();
         for (const [key] of this.series) {
