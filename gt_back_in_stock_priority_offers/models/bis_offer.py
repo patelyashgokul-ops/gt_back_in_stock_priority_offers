@@ -56,7 +56,7 @@ class Offer(models.Model):
             raise AccessError('Offer issuance is disabled in Phase 1.')
         return super().create(vals_list)
 
-    @api.constrains('company_id','website_id','warehouse_id','product_id','policy_id','bucket_id','waitlist_id','partner_id','email','allocated_qty','issued_at','expires_at','validity_hours_snapshot','state','sale_order_id','allocation_held')
+    @api.constrains('company_id','website_id','warehouse_id','product_id','policy_id','bucket_id','waitlist_id','partner_id','email','allocated_qty','issued_at','expires_at','validity_hours_snapshot','state','sale_order_id','allocation_held','claimed_at','purchased_at','expired_at','declined_at','cancelled_at')
     def _validate(self):
         self._check_scope()
         for r in self:
@@ -71,6 +71,9 @@ class Offer(models.Model):
                 raise ValidationError('Invalid offer timestamps.')
             if abs((r.expires_at-r.issued_at).total_seconds()-r.validity_hours_snapshot*3600) > 1:
                 raise ValidationError('Expiry must match validity snapshot.')
+            for stamp in ('claimed_at','purchased_at','expired_at','declined_at','cancelled_at'):
+                if r[stamp] and r[stamp] < r.issued_at:
+                    raise ValidationError('Lifecycle timestamps cannot precede issuance.')
             if r.state in ('active','claimed','payment_pending','exception') and not r.allocation_held:
                 raise ValidationError('Unresolved offers must retain allocation.')
             if r.state in TERMINAL and r.allocation_held:

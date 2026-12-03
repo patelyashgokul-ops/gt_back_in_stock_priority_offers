@@ -57,6 +57,8 @@ class Waitlist(models.Model):
     def _service_write(self, vals):
         if set(vals) - {'state','cancellation_reason','notes'}:
             raise ValidationError('Registration identity and FIFO are immutable.')
+        if 'state' in vals and any(r.state in ('purchased','expired','declined','cancelled') for r in self):
+            raise ValidationError('Terminal registrations cannot be reopened.')
         return super()._service_write(vals)
 
     def _eligible_for_offer(self):
