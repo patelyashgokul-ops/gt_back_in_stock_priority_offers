@@ -90,7 +90,10 @@ class PriorityCheckout(PriorityStock):
             return self._page(message=_('Offer unavailable or verification required.'))
         order = offer.sale_order_id
         if offer.state == 'purchased' and order.state == 'sale' and order._bis_payment_complete():
-            return self._page(mode='purchase_complete', offer=offer, order=order)
+            response = request.render('gt_back_in_stock_priority_offers.purchase_receipt', dict(offer=offer, order=order))
+            response.headers.update({'Cache-Control': 'no-store, private', 'Referrer-Policy': 'no-referrer',
+                                     'X-Robots-Tag': 'noindex, nofollow'})
+            return response
         if offer.state in ('expired', 'cancelled', 'declined'):
             message = _('This purchase offer has expired. You may join the priority waitlist again for a future purchase opportunity.')
         elif offer.payment_exception or offer.stock_shortage:
