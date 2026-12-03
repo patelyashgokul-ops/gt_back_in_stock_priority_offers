@@ -83,6 +83,22 @@ class WebsiteHttp(BisCase, HttpCase):
         self.assertEqual(response.headers['Referrer-Policy'], 'no-referrer')
         self.assertNotIn('google', response.text.lower())
 
+    def test_native_store_disabled_gate(self):
+        from lxml import html
+        self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, 2)
+        page = self.url_open(self.product.website_url)
+        self.assertEqual(page.status_code, 200)
+        tree = html.fromstring(page.content)
+        self.assertTrue(tree.xpath('//button[@name="add_to_cart"]'))
+        cards = tree.xpath('//*[contains(@class,"gt_bis_product")]')
+        self.assertEqual(len(cards), 1)
+        self.assertIn('d-none', cards[0].get('class'))
+        cart = self.url_open('/shop/cart')
+        self.assertEqual(cart.status_code, 200)
+        checkout = self.url_open('/shop/checkout')
+        self.assertEqual(checkout.status_code, 200)
+        self.assertNotIn('Priority registration is unavailable', checkout.text)
+
     def test_http_registration_end_to_end(self):
         with self.gate():
             token = self.csrf(self.page())
