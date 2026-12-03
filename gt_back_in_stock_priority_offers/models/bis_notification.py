@@ -108,7 +108,7 @@ class Notification(models.Model):
     def action_retry(self):
         if not self.env.user.has_group('gt_back_in_stock_priority_offers.group_manager'):
             raise AccessError('Priority manager required.')
-        self.check_access('r')
+        self.check_access('read')
         if any(n.company_id not in self.env.companies for n in self):
             raise AccessError('Company unavailable.')
         self.env['gt.bis.stock.bucket']._assert_production_ready()

@@ -412,11 +412,11 @@ class CustomerExperience(BisCase):
     def test_T180_public_access(self):
         public = self.env.ref('base.public_user')
         for model in ('gt.bis.identity.challenge', 'gt.bis.notification', 'gt.bis.rate.limit', 'gt.bis.waitlist', 'gt.bis.offer'):
-            self.assertFalse(self.env[model].with_user(public).has_access('r'))
+            self.assertFalse(self.env[model].with_user(public).has_access('read'))
 
     def test_T181_portal_access(self):
         for model in ('gt.bis.identity.challenge', 'gt.bis.notification', 'gt.bis.rate.limit', 'gt.bis.waitlist', 'gt.bis.offer'):
-            self.assertFalse(self.env[model].with_user(self.portal).has_access('r'))
+            self.assertFalse(self.env[model].with_user(self.portal).has_access('read'))
 
     def test_T189_checkout_closed(self):
         self.invalid(lambda: self.bucket._issue_customer_offers(), UserError)
