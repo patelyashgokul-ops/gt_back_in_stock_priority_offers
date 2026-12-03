@@ -160,7 +160,7 @@ class DashboardHttp(BrowserCleanupMixin, BisCase, HttpCase):
         # a new session; retain all actual browser/RPC/security assertions.
         self.env.flush_all()
         self.env.invalidate_all()
-        self.env.registry.clear_cache()
+        self.env.transaction.invalidate_ormcache()
         action=self.form_action(offer)
         self.browser_js('/odoo/action-%s'%action.id,"""
             (async () => {
