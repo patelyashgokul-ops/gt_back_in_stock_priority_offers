@@ -160,6 +160,7 @@ class PriorityStock(http.Controller):
             # never a sudo partner or a new cart/order.
             info = request.env['product.product'].browse(offer.product_id.id)._get_combination_info_variant(add_qty=offer.allocated_qty)
             return self._page(mode='offer', offer=offer, price=info['price'], currency=info['currency'],
+                availability_review=bool(offer.bucket_id._availability()['shortage'] or offer.stock_shortage),
                 server_now=fields.Datetime.now().isoformat() + 'Z', expires=offer.expires_at.isoformat() + 'Z')
         except (AccessError, ValidationError, UserError):
             return self._page(message=_('Offer unavailable or verification required.'))

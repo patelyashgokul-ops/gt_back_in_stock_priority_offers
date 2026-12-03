@@ -75,8 +75,10 @@ class Notification(models.Model):
                     or o.payment_obligation or o.order_status_uncertain or o.sale_order_id or o.bucket_id.shortage_open):
                 return False
             try:
-                self.env['gt.bis.website.service']._scope(o.website_id, o.product_id.id,
+                product, policy, bucket = self.env['gt.bis.website.service']._scope(o.website_id, o.product_id.id,
                     o.allocated_qty, require_out=False, lock=False)
+                if bucket._availability()['shortage']:
+                    return False
             except (ValidationError, AccessError):
                 return False
             if self.notification_type == 'expiry_reminder':
@@ -161,7 +163,8 @@ class Notification(models.Model):
                 mail.sudo().write({'state': 'cancel', 'body_html': ''})
                 n._service_write({'state': 'cancelled'})
         for o in self.env['gt.bis.offer'].search([('state', '=', 'active'), ('expires_at', '>', now),
-                ('policy_id.reminder_enabled', '=', True), ('company_id', 'in', self.env.companies.ids)],
+                ('policy_id.reminder_enabled', '=', True), ('company_id', 'in', self.env.companies.ids),
+                ('notification_ids', 'not any', [('notification_type', '=', 'expiry_reminder')])],
                 order='expires_at, id', limit=min(limit, 200)):
             if o.expires_at - timedelta(hours=o.policy_id.reminder_before_expiry_hours) <= now:
                 # Eligibility checked before creating any reminder outbox row.

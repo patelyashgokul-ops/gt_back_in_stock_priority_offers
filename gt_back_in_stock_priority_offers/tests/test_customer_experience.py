@@ -34,6 +34,7 @@ class CustomerExperience(BisCase, MockSmtplibCase):
 
     def notification_offer(self, **kwargs):
         offer = self.offer(**kwargs)
+        self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, 1)
         n = self.env['gt.bis.notification'].sudo()._prepare('offer_invitation', offer=offer)
         return offer, n
 
@@ -392,6 +393,7 @@ class CustomerExperience(BisCase, MockSmtplibCase):
         self.policy.write({'reminder_enabled': True})
         now = fields.Datetime.now()
         o = self.offer(issued_at=now-timedelta(hours=23), expires_at=now+timedelta(hours=1))
+        self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, 1)
         if state != 'active':
             o._transition('claimed')
             o._transition(state)
@@ -512,6 +514,7 @@ class CustomerExperience(BisCase, MockSmtplibCase):
             email='company-b-customer@example.com', customer_identity_key='company-b-customer@example.com',
             verified_at=fields.Datetime.now(), consent_at=fields.Datetime.now(), state='waiting'))
         o = self.offer(waitlist=waiter)
+        env['stock.quant']._update_available_quantity(self.product, self.wb.lot_stock_id, 1)
         n = env['gt.bis.notification']._prepare('offer_invitation', offer=o)
         self.assertEqual(n.company_id, self.b)
         self.assertIn('store-b@example.com', n.mail_id.email_from)
@@ -520,3 +523,22 @@ class CustomerExperience(BisCase, MockSmtplibCase):
         with self.mock_smtplib_connection(), patch.object(type(self.bucket), '_assert_production_ready', return_value=None):
             n.mail_id.send()
         self.assertEqual(n.state, 'sent')
+
+    def test_reminder_batch_progress(self):
+        self.policy.write({'reminder_enabled': True})
+        now = fields.Datetime.now()
+        offers = self.env['gt.bis.offer']
+        self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, 3)
+        for number in range(3):
+            email = 'reminder%s@example.com' % number
+            waiter = self.registration(email=email, customer_identity_key=email)
+            offers |= self.offer(waitlist=waiter, issued_at=now-timedelta(hours=23), expires_at=now+timedelta(hours=1))
+        for _ in range(3):
+            self.env['gt.bis.notification']._process(limit=1)
+        self.assertEqual(self.env['gt.bis.notification'].search_count([
+            ('offer_id', 'in', offers.ids), ('notification_type', '=', 'expiry_reminder')]), 3)
+
+    def test_invitation_revalidates_current_stock(self):
+        o, n = self.notification_offer()
+        self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, -1)
+        self.assertFalse(n._eligible())

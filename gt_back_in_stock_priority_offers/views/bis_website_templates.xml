@@ -63,7 +63,8 @@
         </t>
         <t t-if="mode == 'offer'">
           <h1>Your Priority Purchase Offer</h1>
-          <p t-if="offer.state == 'active'" class="gt_bis_badge">Offer Available</p>
+          <p t-if="offer.state == 'active' and not availability_review" class="gt_bis_badge">Offer Available</p>
+          <p t-if="offer.state == 'active' and availability_review" role="status">Availability Under Review. Current availability is being reviewed; this page does not guarantee immediate purchase.</p>
           <p t-if="offer.state == 'claimed'" role="status">Purchase In Progress</p>
           <p t-if="offer.state == 'payment_pending'" role="status">Payment Under Review. Your allocation remains protected while payment is reviewed.</p>
           <p t-if="offer.state == 'exception'" role="status">Availability Under Review</p>
