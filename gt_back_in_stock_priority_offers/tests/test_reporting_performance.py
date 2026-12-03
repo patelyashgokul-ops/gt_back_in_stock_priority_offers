@@ -16,6 +16,7 @@ class ReportingPerformance(BisCase):
     def test_T360_T362_large_dataset(self):
         started = time.perf_counter()
         env = self.env(context=dict(self.env.context, allowed_company_ids=[self.a.id, self.b.id]))
+        self.operator.company_ids = [(4, self.b.id)]
         now = fields.Datetime.now()
         old = now-timedelta(days=8)
         products = env['product.product'].create([dict(name='Synthetic reporting variant %03d' % i,

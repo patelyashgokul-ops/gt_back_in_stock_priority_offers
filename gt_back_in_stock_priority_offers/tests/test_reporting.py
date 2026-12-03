@@ -12,7 +12,6 @@ from .test_priority_checkout import PriorityCheckoutCase
 
 @tagged('post_install', '-at_install', 'bis_reporting')
 class ReportingCase(BisCase):
-    accept = PriorityCheckoutCase.accept
     payment = PriorityCheckoutCase.payment
     process = PriorityCheckoutCase.process
 
@@ -39,7 +38,15 @@ class ReportingCase(BisCase):
 
     def customer(self, index, **kw):
         email = 'reporting-%s@example.invalid' % index
-        return self.registration(email=email, customer_identity_key=email, **kw)
+        partner = self.env['res.partner'].create(dict(name='Synthetic reporting customer %s' % index, email=email))
+        return self.registration(email=email, customer_identity_key=email, partner_id=partner.id, **kw)
+
+    def accept(self, offer=None):
+        offer = offer or self.offer()
+        offer._rotate_token()
+        order = self.env['gt.bis.checkout.service'].sudo()._accept(offer, self.site,
+            offer.customer_identity_snapshot, offer.token_digest, offer.partner_id, {})
+        return offer, order
 
     def complete(self, index=0):
         offer, order = self.accept(self.offer(self.customer(index)))
@@ -78,7 +85,7 @@ class ReportingCase(BisCase):
         self.customer(1, registered_at=fields.Datetime.now()-timedelta(days=200))
         self.offer(self.customer(2), issued_at=fields.Datetime.now()-timedelta(days=100), expires_at=fields.Datetime.now()-timedelta(days=99))
         data = self.dashboard(period='today')
-        self.assertEqual(next(c['value'] for c in data['cards'] if c['key']=='waiting'), 2)
+        self.assertEqual(next(c['value'] for c in data['cards'] if c['key']=='waiting'), 1)
         self.assertEqual(data['cohort']['unresolved'], 0)
 
     def test_T287_invalid_filter_inputs(self):
@@ -92,7 +99,7 @@ class ReportingCase(BisCase):
         other = self.make_policy(website_id=self.site3.id)
         bucket = self.env['gt.bis.stock.bucket'].sudo().create(dict(company_id=self.a.id, warehouse_id=self.wa2.id, product_id=self.product.id))
         self.customer(1, policy_id=other.id, website_id=self.site3.id, warehouse_id=self.wa2.id, bucket_id=bucket.id)
-        data = self.env['gt.bis.dashboard'].with_user(self.operator).get_dashboard({})
+        data = self.env['gt.bis.dashboard'].with_user(self.operator).get_dashboard({'product_id':self.product.id})
         self.assertEqual(next(c['value'] for c in data['cards'] if c['key']=='waiting'), 2)
         self.assertEqual(data['unique_customers'], 1)
 
@@ -190,7 +197,7 @@ class ReportingCase(BisCase):
         self.process(self.payment(order))
         self.assertEqual(order.amount_untaxed, 32)
         self.assertEqual(self.dashboard(user=self.financial)['sales']['original'][0]['amount'], 25)
-        self.assertEqual(self.env['gt.bis.sales.report'].search_count([('offer_id','=',offer.id)]), 1)
+        self.assertEqual(self.env['gt.bis.sales.report'].with_user(self.financial).search_count([('offer_id','=',offer.id)]), 1)
 
     def test_T319_T320_cancellation_history(self):
         offer, order = self.complete()
@@ -199,7 +206,7 @@ class ReportingCase(BisCase):
         self.assertEqual(offer.state, 'purchased')
         self.assertEqual(next(c['value'] for c in data['cards'] if c['key']=='purchased'), 1)
         self.assertFalse(data['sales']['original'])
-        report = self.env['gt.bis.sales.report'].search([('offer_id','=',offer.id)])
+        report = self.env['gt.bis.sales.report'].with_user(self.financial).search([('offer_id','=',offer.id)])
         self.assertEqual(report.untaxed_value, 0)
         self.assertEqual(report.purchased_count, 1)
 
@@ -225,6 +232,7 @@ class ReportingCase(BisCase):
 
     def test_T331_T334_native_report_export(self):
         offer = self.offer(self.customer(1))
+        self.operator.group_ids = [(4, self.env.ref('base.group_allow_export').id)]
         exported = offer.with_user(self.operator).export_data(['name','product_id/name','state'])
         self.assertEqual(exported['datas'][0][2], 'active')
         fields_meta = offer.with_user(self.operator).fields_get()

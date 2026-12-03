@@ -9,9 +9,14 @@ from .test_priority_checkout import PriorityCheckoutCase
 
 @tagged('post_install', '-at_install', 'bis_reporting', 'bis_sales_demo')
 class SalesDemonstration(BisCase):
-    accept = PriorityCheckoutCase.accept
     payment = PriorityCheckoutCase.payment
     process = PriorityCheckoutCase.process
+
+    def accept(self, offer):
+        offer._rotate_token()
+        order = self.env['gt.bis.checkout.service'].sudo()._accept(offer, self.site,
+            offer.customer_identity_snapshot, offer.token_digest, offer.partner_id, {})
+        return offer, order
 
     @classmethod
     def setUpClass(cls):
@@ -27,7 +32,8 @@ class SalesDemonstration(BisCase):
         waiters = self.env['gt.bis.waitlist']
         for letter in 'ABCDE':
             email = 'customer-%s@example.invalid' % letter.lower()
-            waiters |= self.registration(email=email, customer_identity_key=email)
+            partner = self.env['res.partner'].create(dict(name='Demo Customer '+letter, email=email))
+            waiters |= self.registration(email=email, customer_identity_key=email, partner_id=partner.id)
         self.assertEqual(self.bucket._availability()['free'], 0)
         self.assertEqual(len(self.bucket._eligible_waiters()), 5)
         self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, 2)
