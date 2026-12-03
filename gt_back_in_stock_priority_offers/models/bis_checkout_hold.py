@@ -33,6 +33,8 @@ class CheckoutHold(models.Model):
         now = fields.Datetime.now()
         for hold in self.filtered('active'):
             order = hold.order_id
+            if order.gt_bis_financial_exception:
+                continue
             # Never infer failure from elapsed time, including draft attempts.
             transactions = order.transaction_ids.filtered(lambda t: t.operation != 'refund')
             unresolved = transactions.filtered(lambda t: t.state in ('draft', 'pending', 'authorized', 'done'))

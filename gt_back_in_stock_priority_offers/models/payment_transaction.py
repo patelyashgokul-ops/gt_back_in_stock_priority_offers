@@ -72,6 +72,19 @@ class PaymentTransaction(models.Model):
             and not order.currency_id.compare_amounts(self.amount, order.amount_total)
             and (not order.gt_bis_offer_id or self.gt_bis_started_at < order.gt_bis_offer_id.expires_at))
 
+    def _process(self, payment_data):
+        result = super()._process(payment_data)
+        # Native Odoo correctly rejects an inconsistent amount/currency. An error
+        # resulting from a signed successful charge is not proof no money moved.
+        if (self.gt_bis_order_id and self.provider_code == 'buckaroo'
+                and str(payment_data.get('brq_statuscode')) == '190' and self.state == 'error'):
+            reason = 'Signed successful payment has inconsistent financial data; review the standard transaction and provider evidence.'
+            internal(self.gt_bis_order_id.sudo()).write(dict(gt_bis_financial_exception=True,
+                                                           gt_bis_exception_status=reason))
+            if self.gt_bis_offer_id:
+                self.gt_bis_offer_id.sudo()._payment_exception(reason)
+        return result
+
     def _check_amount_and_confirm_order(self):
         ordinary = self.filtered(lambda t: not t.gt_bis_order_id)
         confirmed = super(PaymentTransaction, ordinary)._check_amount_and_confirm_order()

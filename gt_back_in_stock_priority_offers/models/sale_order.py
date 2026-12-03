@@ -24,6 +24,7 @@ class SaleOrder(models.Model):
     gt_bis_checkout_started_at = fields.Datetime(copy=False, readonly=True)
     gt_bis_payment_pending_at = fields.Datetime(copy=False, readonly=True)
     gt_bis_exception_status = fields.Char(copy=False, readonly=True)
+    gt_bis_financial_exception = fields.Boolean(copy=False, readonly=True)
     gt_bis_hold_ids = fields.One2many('gt.bis.checkout.hold', 'order_id', readonly=True)
     _bis_offer_unique = models.Constraint('UNIQUE(gt_bis_offer_id)', 'An offer has exactly one canonical purchase order.')
 
@@ -91,6 +92,8 @@ class SaleOrder(models.Model):
 
     def _bis_assert_mutable(self):
         for order in self:
+            if order.sudo().gt_bis_financial_exception:
+                raise ValidationError('A financial exception requires standard payment reconciliation.')
             if order.state not in ('draft', 'sent') or order.sudo().transaction_ids.filtered(
                     lambda t: t.operation != 'refund' and t.state in ('draft', 'pending', 'authorized', 'done')):
                 raise ValidationError('A payment obligation prevents changes to this purchase.')
@@ -115,6 +118,8 @@ class SaleOrder(models.Model):
     def _bis_validate(self, stock=True, confirming=False):
         self.ensure_one()
         order = self.sudo().with_company(self.company_id)
+        if order.gt_bis_financial_exception:
+            raise ValidationError('A financial exception requires standard payment reconciliation.')
         offer = order.gt_bis_offer_id
         if offer:
             order._bis_check_session()

@@ -88,6 +88,9 @@ class Offer(models.Model):
             if self.payment_started_at and fields.Datetime.now() > self.payment_started_at + timedelta(minutes=30):
                 self._payment_exception('Payment remains unresolved. Review the standard transaction; do not release inventory on timeout.')
             return
+        if order.gt_bis_financial_exception:
+            internal(self)._checkout_write({'payment_obligation': True, 'expiry_blocked': True})
+            return
         if transactions and all(t.state in ('cancel', 'error') for t in transactions):
             internal(self)._checkout_write({'payment_obligation': False, 'expiry_blocked': False})
             if self.state == 'payment_pending' and not self.payment_exception:

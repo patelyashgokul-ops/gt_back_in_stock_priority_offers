@@ -1,0 +1,101 @@
+"""The standard hosted adapter and signed HTTP callbacks, no gateway network."""
+import secrets
+from unittest.mock import patch
+
+from odoo import fields
+from odoo.tests import HttpCase, tagged
+
+from .common import BisCase
+from .test_priority_checkout import PriorityCheckoutCase
+
+
+@tagged('post_install', '-at_install', 'bis_hosted')
+class HostedGateway(BisCase, HttpCase):
+    accept = PriorityCheckoutCase.accept
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.site.domain = 'https://hosted.example.test'
+        cls.product.write({'is_published': True, 'list_price': 25, 'taxes_id': [(5, 0, 0)]})
+        cls.provider = cls.env.ref('payment.payment_provider_buckaroo')
+        cls.provider.write(dict(active=True, is_live=True, is_published=True,
+            buckaroo_website_key='synthetic-merchant', buckaroo_secret_key=secrets.token_urlsafe(32)))
+        cls.method = cls.provider.payment_method_ids.filtered(lambda m: m.code == 'card')[:1]
+
+    def setUp(self):
+        super().setUp()
+        self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, 3)
+
+    def attempt(self):
+        offer, order = self.accept()
+        tx = self.env['payment.transaction'].create(dict(provider_id=self.provider.id,
+            payment_method_id=self.method.id, amount=order.amount_total,
+            currency_id=order.currency_id.id, partner_id=order.partner_invoice_id.id,
+            operation='online_redirect', sale_order_ids=[(6, 0, order.ids)]))
+        return offer, order, tx
+
+    def notification(self, tx, status, invalid=False, **overrides):
+        data = dict(brq_invoicenumber=tx.reference, brq_transactions='synthetic-charge',
+            brq_currency=tx.currency_id.name, brq_amount=str(tx.amount),
+            brq_statuscode=str(status), brq_payment_method='mastercard')
+        data.update(overrides)
+        data['brq_signature'] = 'invalid' if invalid else self.provider._buckaroo_generate_digital_sign(data)
+        response = self.url_open('/payment/buckaroo/webhook', data=data)
+        if not invalid:
+            self.assertEqual(response.status_code, 200)
+            # Standard Odoo processing drives _process and post-processing. The
+            # test cursor's fixtures must not be committed by scheduler metadata.
+            with patch.object(type(self.env['ir.cron']), '_commit_progress', return_value=60):
+                self.env['payment.data']._cron_process()
+        return response
+
+    def test_hosted_render_has_no_network(self):
+        offer, order, tx = self.attempt()
+        with patch('requests.sessions.Session.request', side_effect=AssertionError('No external request permitted')):
+            values = tx._get_processing_values()
+        self.assertTrue(values.get('redirect_form_html'))
+        self.assertIn('https://checkout.buckaroo.nl/html/', values['redirect_form_html'])
+        self.assertTrue(offer.payment_obligation)
+        self.assertTrue(offer.allocation_held)
+        self.assertEqual(tx.state, 'draft')
+        self.assertEqual(self.bucket._availability()['allocatable'], 2)
+
+    def test_signed_pending_success_and_repeat(self):
+        offer, order, tx = self.attempt()
+        self.notification(tx, 790)
+        self.assertEqual(tx.state, 'pending')
+        self.assertTrue(offer.allocation_held)
+        self.notification(tx, 190)
+        self.assertEqual(tx.state, 'done')
+        self.assertEqual(order.state, 'sale')
+        self.assertEqual(offer.state, 'purchased')
+        self.notification(tx, 190)
+        self.assertEqual(self.env['gt.bis.event'].search_count([
+            ('offer_id', '=', offer.id), ('event_type', '=', 'purchase_completed')]), 1)
+
+    def test_invalid_signature_cannot_create_financial_evidence(self):
+        offer, order, tx = self.attempt()
+        response = self.notification(tx, 190, invalid=True)
+        self.assertIn(response.status_code, (400, 403))
+        self.assertEqual(tx.state, 'draft')
+        self.assertFalse(tx.payment_data_ids)
+        self.assertTrue(offer.allocation_held)
+
+    def test_signed_wrong_amount_preserves_uncertainty(self):
+        offer, order, tx = self.attempt()
+        self.notification(tx, 190, brq_amount='26')
+        self.assertNotEqual(offer.state, 'purchased')
+        self.assertNotEqual(order.state, 'sale')
+        self.assertTrue(order.gt_bis_financial_exception)
+        self.assertTrue(offer.payment_obligation)
+        self.assertTrue(offer.allocation_held)
+
+    def test_signed_failure_retry_same_order(self):
+        offer, order, tx = self.attempt()
+        self.notification(tx, 490)
+        self.assertEqual(tx.state, 'error')
+        self.assertEqual(offer.state, 'claimed')
+        self.assertEqual(order, self.env['gt.bis.checkout.service']._accept(offer, self.site,
+            offer.customer_identity_snapshot, offer.token_digest, self.partner, {}))
+
