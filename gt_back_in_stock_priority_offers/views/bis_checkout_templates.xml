@@ -1,5 +1,14 @@
 <odoo>
     <template id="priority_checkout_action" inherit_id="gt_back_in_stock_priority_offers.customer_page">
+        <xpath expr="//main" position="inside">
+            <section t-if="mode == 'purchase_complete'">
+                <h1>Your priority purchase is complete.</h1>
+                <p>Order <strong t-out="order.name"/></p>
+                <p t-out="offer.product_id.with_context(display_default_code=False).display_name"/>
+                <p>Purchased quantity: <span t-out="offer.allocated_qty"/></p>
+                <a t-att-href="order.get_portal_url()">View your order</a>
+            </section>
+        </xpath>
         <xpath expr="//p[.='Priority checkout is not available during this development stage.']" position="replace">
             <form t-if="offer.state in ('active', 'claimed') and not availability_review" action="/priority-stock/offer/accept" method="post">
                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>

@@ -32,7 +32,7 @@ class PaymentTransaction(models.Model):
                 provider = self.env['payment.provider'].browse(vals.get('provider_id'))
                 # The demo adapter never performs a network charge. No production provider
                 # is certified yet; accepting one here would hold bucket locks over its API.
-                if provider.code != 'demo' or provider.state != 'test':
+                if provider.code != 'demo' or provider.is_live or not provider.active:
                     raise ValidationError('This payment method is not verified for protected inventory checkout.')
                 if (vals.get('currency_id') != order.currency_id.id
                         or order.currency_id.compare_amounts(vals.get('amount', 0), order.amount_total)

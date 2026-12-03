@@ -18,7 +18,7 @@ class PriorityCheckoutCase(BisCase):
         cls.site.write({'domain': 'https://priority.example.test'})
         cls.product.write({'list_price': 25, 'is_published': True, 'taxes_id': [(5, 0, 0)]})
         cls.provider = cls.env.ref('payment.payment_provider_demo')
-        cls.provider.write({'state': 'test', 'company_id': cls.a.id})
+        cls.provider.write({'is_live': False, 'active': True, 'company_id': cls.a.id})
         cls.method = cls.env.ref('payment_demo.payment_method_demo')
 
     def setUp(self):
@@ -251,7 +251,7 @@ class PriorityCheckoutCase(BisCase):
 
     def test_T229_unsupported(self):
         offer, order = self.accept()
-        self.provider.state = 'enabled'
+        self.provider.is_live = True
         self.invalid(lambda: self.payment(order))
         self.assertFalse(offer.payment_obligation)
 

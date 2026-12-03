@@ -6,6 +6,7 @@ from odoo.tools import email_normalize
 from .bis_website import PriorityStock
 from odoo.addons.website_sale.controllers.payment import PaymentPortal
 from odoo.addons.website_sale.controllers.cart import Cart
+from odoo.addons.website_sale.controllers.main import WebsiteSale
 
 
 class PriorityCheckout(PriorityStock):
@@ -78,6 +79,30 @@ class PriorityCheckout(PriorityStock):
             request.session['sale_order_id'] = False
         return request.redirect('/shop/cart', code=303)
 
+    @http.route('/priority-stock/purchase', type='http', auth='public', website=True,
+                methods=['GET'], sitemap=False)
+    def purchase_status(self, **kw):
+        proof = request.session.get('bis_offer_authorized', {})
+        offer = self._env()['gt.bis.offer'].browse(proof.get('id', 0)).exists()
+        if (not offer or offer.website_id != request.env.website
+                or proof.get('identity') != offer.customer_identity_snapshot
+                or (not request.env.user._is_public() and request.env.user.partner_id != offer.partner_id)):
+            return self._page(message=_('Offer unavailable or verification required.'))
+        order = offer.sale_order_id
+        if offer.state == 'purchased' and order.state == 'sale' and order._bis_payment_complete():
+            return self._page(mode='purchase_complete', offer=offer, order=order)
+        if offer.state in ('expired', 'cancelled', 'declined'):
+            message = _('This purchase offer has expired. You may join the priority waitlist again for a future purchase opportunity.')
+        elif offer.payment_exception or offer.stock_shortage:
+            message = _('We are reviewing product availability. Please contact the store if further assistance is required.')
+        elif offer.payment_obligation:
+            message = _('Your payment is being processed. Your purchase allocation remains protected while we verify the payment result.')
+        elif offer.time_expired:
+            message = _('This purchase offer has expired. You may join the priority waitlist again for a future purchase opportunity.')
+        else:
+            message = _('Your priority purchase is awaiting checkout.')
+        return self._page(message=message)
+
 
 class ProtectedPaymentPortal(PaymentPortal):
     @http.route()
@@ -97,4 +122,13 @@ class ProtectedCart(Cart):
                 order._bis_check_session()
                 order._bis_validate()
         return super().cart(id=id, access_token=access_token, **post)
+
+
+class PriorityOrderConfirmation(WebsiteSale):
+    @http.route()
+    def shop_payment_confirmation(self, **post):
+        order = request.env['sale.order'].sudo().browse(request.session.get('sale_last_order_id') or []).exists()
+        if order.gt_bis_offer_id:
+            return request.redirect('/priority-stock/purchase', code=303)
+        return super().shop_payment_confirmation(**post)
 
