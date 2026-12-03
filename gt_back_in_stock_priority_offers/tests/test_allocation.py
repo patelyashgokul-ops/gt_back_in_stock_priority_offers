@@ -347,7 +347,7 @@ class TestAllocation(BisCase):
 
     def test_native_order_hold_overlap(self):
         self.stock(1); self.registration(); offer = self.bucket._allocate()
-        self.product.list_price = 0
+        self.product.write({'list_price': 0, 'is_published': True})
         offer._rotate_token()
         order = self.env['gt.bis.checkout.service']._accept(offer, self.site,
             offer.customer_identity_snapshot, offer.token_digest, self.partner, {})
@@ -437,7 +437,7 @@ class TestAllocation(BisCase):
     def test_purchased_native_contract(self):
         self.stock(1); self.registration(); offer = self.bucket._allocate()
         self.site.domain = 'https://allocation.example.test'
-        self.product.list_price = 0
+        self.product.write({'list_price': 0, 'is_published': True})
         offer._rotate_token()
         order = self.env['gt.bis.checkout.service']._accept(offer, self.site,
             offer.customer_identity_snapshot, offer.token_digest, self.partner, {})
