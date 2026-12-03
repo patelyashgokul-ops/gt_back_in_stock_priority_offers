@@ -64,6 +64,7 @@ class Policy(models.Model):
     @api.constrains('offer_validity_hours','offer_quantity','reminder_enabled','reminder_before_expiry_hours','website_id','company_id','product_tmpl_id','active','automation_enabled','shortage_manager_id')
     def _validate(self):
         import math
+        unit = self.env.ref('uom.product_uom_unit')
         for r in self:
             if r.shortage_manager_id and (not r.shortage_manager_id.has_group('gt_back_in_stock_priority_offers.group_manager') or r.company_id not in r.shortage_manager_id.company_ids):
                 raise ValidationError('Shortage notifications require an authorized company manager.')
@@ -76,7 +77,7 @@ class Policy(models.Model):
             t = r.product_tmpl_id
             if ('bom_ids' in t._fields and t.bom_ids.filtered(lambda b:b.type == 'phantom')):
                 raise ValidationError('Kits are unsupported.')
-            if t.type != 'consu' or not t.is_storable or not t.sale_ok or t.uom_id != self.env.ref('uom.product_uom_unit') or t.tracking:
+            if t.type != 'consu' or not t.is_storable or not t.sale_ok or t.uom_id != unit or t.tracking:
                 raise ValidationError('Only untracked whole-unit inventory goods are supported.')
             if t.company_id and t.company_id != r.company_id or t.website_id and t.website_id != r.website_id:
                 raise ValidationError('Product is unavailable to this scope.')

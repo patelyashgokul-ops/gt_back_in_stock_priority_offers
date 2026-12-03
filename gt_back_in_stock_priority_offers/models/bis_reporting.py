@@ -27,12 +27,19 @@ class Waitlist(models.Model):
         policies = self.env['gt.bis.policy'].search([('allow_waitlist', '=', True)])
         from collections import defaultdict
         valid_by_warehouse = defaultdict(list)
-        for policy in policies:
-            try:
-                policy._validate()
-                valid_by_warehouse[policy.website_id.warehouse_id.id].append(policy.id)
-            except ValidationError:
-                continue
+        try:
+            policies._validate()
+            valid = policies
+        except ValidationError:
+            valid = policies.browse()
+            for policy in policies:
+                try:
+                    policy._validate()
+                    valid |= policy
+                except ValidationError:
+                    continue
+        for policy in valid:
+            valid_by_warehouse[policy.website_id.warehouse_id.id].append(policy.id)
         domain = Domain([
             ('state', '=', 'waiting'), ('verified_at', '!=', False),
             ('customer_identity_key', '!=', False), ('requested_qty', '>', 0),

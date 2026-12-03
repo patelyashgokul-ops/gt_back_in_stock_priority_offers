@@ -204,7 +204,10 @@ class AllocationBucket(models.Model):
             ('policy_id', 'in', valid.ids), ('product_id.active', '=', True),
             ('offer_ids', '=', False), ('customer_identity_key', 'not in', held_identities),
         ], order='registered_at, id', limit=min(max(limit, 1), 200))
-        return candidates.filtered(lambda w: w._eligible_for_offer())
+        # Scope/identity constraints are immutable. The domain above repeats
+        # the complete eligibility predicate with the already validated policies
+        # and held identities, so do not revalidate/query once per customer.
+        return candidates
 
     def _event(self, kind, reason, offer=None, quantity=0, previous=False, new=False):
         self._require_internal()

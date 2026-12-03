@@ -283,8 +283,10 @@ class ReportingCase(BisCase):
             company_id=self.b.id,item_ids=[(0,0,dict(applied_on='1_product',product_tmpl_id=self.product.product_tmpl_id.id,compute_price='fixed',fixed_price=100))]))
         order = self.env['gt.bis.checkout.service'].with_company(self.b)._accept(offer,self.siteb,
             email,offer.token_digest,partner,{'pricelist_id':pricelist.id})
+        journal = self.env['account.journal'].with_company(self.b).create(dict(name='Synthetic B payment journal',
+            company_id=self.b.id,type='bank',code='BISB'))
         provider = self.env['payment.provider'].with_company(self.b).create(dict(name='Synthetic B demo',code='demo',
-            company_id=self.b.id,active=True,is_live=False,payment_method_ids=[(6,0,self.method.ids)]))
+            company_id=self.b.id,active=True,is_live=False,journal_id=journal.id,payment_method_ids=[(6,0,self.method.ids)]))
         tx = self.env['payment.transaction'].with_company(self.b).create(dict(provider_id=provider.id,
             payment_method_id=self.method.id,amount=order.amount_total,currency_id=order.currency_id.id,
             partner_id=partner.id,operation='online_direct',sale_order_ids=[(6,0,order.ids)]))
