@@ -62,6 +62,8 @@ class SaleOrder(models.Model):
                 raise AccessError('Protected checkout integration fields.')
             for order in self:
                 priority = order.sudo().gt_bis_offer_id
+                if priority and {'amount_total', 'amount_untaxed', 'amount_tax', 'amount_paid'} & vals.keys():
+                    raise AccessError('Priority order totals are calculated by standard Odoo pricing and payment records.')
                 if order.sudo().gt_bis_hold_ids.filtered('active') and {
                         'company_id', 'website_id', 'warehouse_id', 'partner_id', 'pricelist_id',
                         'currency_id', 'fiscal_position_id', 'partner_invoice_id', 'partner_shipping_id'} & vals.keys():

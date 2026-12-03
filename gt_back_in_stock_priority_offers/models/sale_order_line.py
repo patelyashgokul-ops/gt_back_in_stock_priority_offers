@@ -45,7 +45,8 @@ class SaleOrderLine(models.Model):
                     line.order_id._bis_assert_mutable()
                 if line.order_id.gt_bis_offer_id:
                     if {'order_id', 'product_id', 'product_uom_id', 'product_uom_qty', 'price_unit', 'discount',
-                        'tax_ids', 'is_delivery', 'display_type'} & vals.keys():
+                        'tax_ids', 'is_delivery', 'display_type', 'price_total', 'price_subtotal', 'price_tax',
+                        'technical_price_unit', 'qty_delivered'} & vals.keys():
                         raise AccessError('Priority product, quantity and standard price cannot be manually changed.')
         result = super().write(vals)
         if not authorized(self) and {'product_id', 'product_uom_id', 'product_uom_qty', 'order_id'} & vals.keys():

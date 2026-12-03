@@ -53,6 +53,11 @@ class CompletionModels(BisCase, MockSmtplibCase):
     def test_T242_refund_without_return(self):
         offer, order = self.accept()
         tx = self.payment(order); self.process(tx)
+        for move in order.order_line.move_ids:
+            move.quantity = move.product_uom_qty
+            move.picked = True
+        order.picking_ids.button_validate()
+        self.assertEqual(order.order_line.filtered(lambda l: not l.is_delivery).qty_delivered, 1)
         before = self.bucket._availability()
         refund = tx._refund()
         refund.with_context(payment_safe_write=True)._process(dict(reference=refund.reference, simulated_state='done'))
@@ -62,6 +67,14 @@ class CompletionModels(BisCase, MockSmtplibCase):
         self.assertEqual(offer.state, 'purchased')
         self.assertEqual(after['free'], before['free'])
         self.assertEqual(after['allocatable'], before['allocatable'])
+
+    def test_calculated_totals_cannot_fabricate_free_purchase(self):
+        offer, order = self.accept()
+        self.invalid(lambda: order.write({'amount_total': 0}), AccessError)
+        self.invalid(lambda: order.order_line.write({'price_total': 0}), AccessError)
+        self.invalid(lambda: order.order_line.write({'qty_delivered': 1}), AccessError)
+        self.assertEqual(order.amount_total, 25)
+        self.invalid(lambda: order.action_confirm())
 
     def test_T271_native_outbound_notifications(self):
         self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, -9)
