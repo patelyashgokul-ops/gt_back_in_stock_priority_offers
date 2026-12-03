@@ -220,8 +220,13 @@ class Mail(models.Model):
 class Allocation(models.Model):
     _inherit = 'gt.bis.stock.bucket'
 
-    def _allocate(self, *args, **kwargs):
-        issued = super()._allocate(*args, **kwargs)
-        # Only the public/scheduled readiness boundary may enable live mail.
-        # Phase 2 fixtures continue to issue offers with no invitations.
+    def _allocate_notified(self):
+        self._require_internal()
+        issued = self._allocate()
+        for offer in issued:
+            self.env['gt.bis.notification']._prepare('offer_invitation', offer=offer)
         return issued
+
+    def _issue_customer_offers(self):
+        self._assert_production_ready()
+        return self.sudo()._allocate_notified()

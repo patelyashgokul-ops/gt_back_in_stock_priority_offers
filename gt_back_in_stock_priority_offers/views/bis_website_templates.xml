@@ -1,0 +1,77 @@
+<odoo>
+  <template id="product_waitlist" inherit_id="website_sale.product" name="Priority waitlist product integration">
+    <xpath expr="//div[@id='product_details']" position="inside">
+      <aside t-attf-class="gt_bis gt_bis_product card p-3 mt-3 {{'' if combination_info.get('bis_waitlist') else 'd-none'}}" aria-live="polite">
+        <h3 class="h5">Join Priority Waitlist</h3>
+        <p>Be among the first customers offered this product when it becomes available. Purchase offers are issued in registration order and remain valid for a limited time.</p>
+        <p>Availability is limited. Purchase opportunities depend on stock availability.</p>
+        <a class="btn btn-primary gt_bis_join" t-att-href="'/priority-stock/join?product=%s' % combination_info.get('product_id', 0)">Join Priority Waitlist</a>
+      </aside>
+    </xpath>
+  </template>
+  <!-- Standalone sensitive document deliberately excludes website analytics,
+       header tracking and optional third-party assets from website.layout. -->
+  <template id="customer_page" name="Priority customer experience">
+    <html t-att-lang="request.env.lang or 'en'">
+      <head>
+        <meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+        <meta name="referrer" content="no-referrer"/><title>Priority Waitlist</title>
+        <link rel="stylesheet" href="/gt_back_in_stock_priority_offers/static/src/css/bis_sensitive.css"/>
+        <script src="/gt_back_in_stock_priority_offers/static/src/js/bis_sensitive.js" defer="defer"/>
+      </head>
+      <body class="gt_bis"><main class="gt_bis_card">
+        <a href="/shop">Back to store</a>
+        <p class="gt_bis_store" t-out="request.website.name"/>
+        <p t-if="message" role="status" tabindex="-1" class="gt_bis_message" t-out="message"/>
+        <t t-if="mode == 'join'">
+          <h1>Join Priority Waitlist</h1>
+          <p t-out="product.with_context(display_default_code=False).display_name"/>
+          <form action="/priority-stock/join" method="post">
+            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+            <input type="hidden" name="product" t-att-value="product.id"/>
+            <label for="bis_email">Email address</label>
+            <input id="bis_email" name="email" type="email" required="required" maxlength="254" t-att-value="email" autocomplete="email"/>
+            <label for="bis_qty">Requested quantity</label>
+            <input id="bis_qty" name="quantity" type="number" min="1" t-att-max="maximum" value="1" required="required"/>
+            <label class="gt_bis_check"><input name="consent" type="checkbox" value="yes" required="required"/> I agree to receive transactional verification and waitlist messages for this product.</label>
+            <p>We use your email to verify ownership and communicate about this waitlist. No marketing subscription is created. <a href="/privacy">Privacy information</a></p>
+            <button type="submit">Verify my email</button>
+          </form>
+          <p>Purchase opportunities depend on stock availability. A registration does not guarantee an offer or a purchase.</p>
+        </t>
+        <t t-if="mode == 'verify'">
+          <h1>Verify your email</h1><p>Enter the 8 digit code from your email. The code expires after 15 minutes.</p>
+          <form action="/priority-stock/verify" method="post">
+            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+            <label for="bis_code">Verification code</label><input id="bis_code" name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="one-time-code" required="required"/>
+            <button type="submit">Verify email</button>
+          </form>
+          <form action="/priority-stock/resend" method="post"><input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><button type="submit">Request another code</button></form>
+          <p>Please wait at least 60 seconds before requesting another code.</p>
+        </t>
+        <t t-if="mode == 'confirmed'">
+          <form action="/priority-stock/cancel" method="post"><input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><label class="gt_bis_check"><input type="checkbox" name="confirm" value="yes" required="required"/> Withdraw my waiting registration</label><button type="submit">Cancel registration</button></form>
+        </t>
+        <t t-if="mode == 'exchange'">
+          <h1>Your Priority Purchase Offer</h1>
+          <p>Open the link in your invitation. If automatic access is unavailable, paste the invitation part after the # below.</p>
+          <form id="bis_exchange" action="/priority-stock/offer/exchange" method="post"><input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><label for="bis_invitation">Invitation</label><input id="bis_invitation" name="invitation" maxlength="180" autocomplete="off" required="required"/><button type="submit">Open invitation</button></form>
+        </t>
+        <t t-if="mode == 'identity'">
+          <h1>Verification Required</h1><p>Verify the email address assigned to this offer to view its details.</p>
+          <form action="/priority-stock/offer/identity" method="post"><input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><button type="submit">Send verification code</button></form>
+        </t>
+        <t t-if="mode == 'offer'">
+          <h1>Your Priority Purchase Offer</h1><p class="gt_bis_badge">Offer Available</p>
+          <img class="gt_bis_product_image" t-att-src="'/web/image/product.product/%s/image_512' % offer.product_id.id" alt="Product"/>
+          <h2 t-out="offer.product_id.with_context(display_default_code=False).display_name"/>
+          <dl><dt>Allocated Quantity</dt><dd t-out="offer.allocated_qty"/><dt>Current price</dt><dd><span t-out="price" t-options="{'widget': 'monetary', 'display_currency': currency}"/></dd><dt>Offer reference</dt><dd t-out="offer.name"/><dt>Expires</dt><dd><time t-att-datetime="expires" t-out="offer.expires_at"/></dd></dl>
+          <p class="gt_bis_countdown" role="timer" t-att-data-expires="expires" t-att-data-server-now="server_now">Offer expiration shown above</p>
+          <p>Current price, taxes, delivery charges and final order totals are determined through standard checkout. This offer does not lock the price.</p>
+          <p>Priority checkout is not available during this development stage.</p>
+          <form action="/priority-stock/offer/decline" method="post"><input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><p>Declining this offer will release your purchase opportunity. If you join the waitlist again, you will receive a new queue position.</p><label class="gt_bis_check"><input name="confirm" type="checkbox" value="yes" required="required"/> I confirm that I want to decline this offer.</label><button type="submit">Decline this offer</button></form>
+        </t>
+      </main></body>
+    </html>
+  </template>
+</odoo>

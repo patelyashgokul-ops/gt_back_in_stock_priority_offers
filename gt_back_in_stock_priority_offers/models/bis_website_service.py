@@ -119,7 +119,7 @@ class Service(models.AbstractModel):
     _description = 'Scoped priority customer service'
 
     @api.model
-    def _scope(self, website, product_id, quantity=1, require_out=True):
+    def _scope(self, website, product_id, quantity=1, require_out=True, lock=True):
         if not self.env.su:
             raise AccessError('Internal service required.')
         if isinstance(product_id, bool) or not str(product_id).isdigit() or len(str(product_id)) > 12:
@@ -140,9 +140,13 @@ class Service(models.AbstractModel):
         if not policy or int(quantity) > policy.offer_quantity:
             raise ValidationError('Priority registration unavailable.')
         policy._validate()
-        bucket = self.env['gt.bis.stock.bucket']._get_or_create(website.company_id, website.warehouse_id, product)
-        stock = bucket._availability()
-        if require_out and stock['allocatable'] >= 1:
+        if lock:
+            bucket = self.env['gt.bis.stock.bucket']._get_or_create(website.company_id, website.warehouse_id, product)
+        else:
+            bucket = self.env['gt.bis.stock.bucket'].search([('company_id', '=', website.company_id.id),
+                ('warehouse_id', '=', website.warehouse_id.id), ('product_id', '=', product.id)], limit=1)
+        available = bucket._availability()['allocatable'] if bucket else website._get_product_available_qty(product)
+        if require_out and available >= 1:
             raise ValidationError('Product is currently available.')
         return product, policy, bucket
 

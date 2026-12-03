@@ -154,5 +154,4 @@ class Challenge(models.Model):
         for model, domain in [('gt.bis.identity.challenge', [('expires_at', '<', now - timedelta(days=1))]),
                               ('gt.bis.rate.limit', [('expires_at', '<', now)])]:
             records = self.env[model].search(domain, limit=min(limit, 500))
-            super(type(records), records) if False else None
             models.Model.unlink(records)

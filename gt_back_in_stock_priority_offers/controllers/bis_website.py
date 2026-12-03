@@ -11,8 +11,9 @@ GENERIC = 'If this request is eligible, verification instructions have been sent
 
 class PriorityStock(http.Controller):
     def _env(self):
-        return request.env(context=dict(request.env.context, allowed_company_ids=[request.website.company_id.id],
-                                       website_id=request.website.id)).sudo().with_company(request.website.company_id)
+        return request.env['gt.bis.website.service'].sudo().with_context(
+            allowed_company_ids=[request.website.company_id.id], website_id=request.website.id
+        ).with_company(request.website.company_id).env
 
     def _session(self):
         if not request.session.get('bis_scope'):
@@ -34,7 +35,8 @@ class PriorityStock(http.Controller):
         try:
             self._ready()
             env = self._env()
-            selected, policy, bucket = env['gt.bis.website.service']._scope(request.website, product, quantity)
+            selected, policy, bucket = env['gt.bis.website.service']._scope(request.website, product, quantity,
+                lock=request.httprequest.method == 'POST')
             if request.httprequest.method == 'GET':
                 return self._page(mode='join', product=selected, maximum=policy.offer_quantity,
                     email=request.env.user.email if not request.env.user._is_public() else '')
