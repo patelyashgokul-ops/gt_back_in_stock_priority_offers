@@ -192,3 +192,25 @@ class CompletionHttp(BrowserCleanupMixin, BisCase, HttpCase):
         self.assertTrue(offer.allocation_held)
         self.assertFalse(self.env['payment.transaction'].search([('sale_order_ids.website_id', '=', self.site.id)]))
 
+    def test_T275_unrelated_native_checkout(self):
+        self.partner = self.portal.partner_id
+        self.customer_address()
+        self.authenticate(self.portal.login, self.portal.login)
+        plain = self.env['product.product'].create(dict(name='Unrelated physical item', type='consu',
+            is_storable=True, is_published=True, list_price=12, taxes_id=[(5, 0, 0)], allow_out_of_stock_order=False))
+        self.env['stock.quant']._update_available_quantity(plain, self.wa.lot_stock_id, 1)
+        self.url_open('/shop/cart/add', data=json.dumps(dict(jsonrpc='2.0', method='call',
+            params=dict(product_template_id=plain.product_tmpl_id.id, product_id=plain.id, quantity=1))),
+            headers={'Content-Type': 'application/json'})
+        self.url_open('/shop/checkout')
+        order = self.env['sale.order'].search([('website_id', '=', self.site.id),
+            ('order_line.product_id', '=', plain.id)], order='id desc', limit=1)
+        self.assertTrue(order)
+        self.assertFalse(order._bis_buckets())
+        cookies = {c.name: c.value for c in self.opener.cookies}
+        self.start_tour('/shop/checkout', 'bis_ordinary_purchase', cookies=cookies, login=self.portal.login)
+        self.assertEqual(order.state, 'sale')
+        self.assertFalse(order.gt_bis_offer_id)
+        self.assertEqual(order.transaction_ids.state, 'done')
+        self.assertTrue(order.order_line.move_ids)
+
