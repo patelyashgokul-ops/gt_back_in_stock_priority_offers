@@ -164,6 +164,7 @@ class Challenge(models.Model):
             # Native message records are unlinked with the outbound mail. No
             # business/chatter link exists; status evidence stays in the outbox.
             mail.unlink()
+        self.env['gt.bis.waitlist']._expire_unverified(limit=limit)
         # Challenges are temporary proof data; notification rows retain sanitized
         # business evidence. Deleting a proof cannot remove waitlist/audit history.
         for model, domain in [('gt.bis.identity.challenge', [('expires_at', '<', now - timedelta(days=1))]),

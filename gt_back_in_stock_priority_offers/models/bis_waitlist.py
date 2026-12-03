@@ -109,11 +109,12 @@ class Waitlist(models.Model):
         ])
 
     @api.model
-    def _expire_unverified(self):
+    def _expire_unverified(self, limit=200):
         from odoo.exceptions import AccessError
         if not self.env.su:
             raise AccessError('Internal retention service required.')
-        stale = self.search([('state','=','unverified'),('unverified_expires_at','<=',fields.Datetime.now())])
+        stale = self.search([('state','=','unverified'),('unverified_expires_at','<=',fields.Datetime.now())],
+                            order='unverified_expires_at, id', limit=min(max(int(limit), 1), 500))
         # No partner is created. Remove unverified identity data and leave a
         # non-personal tombstone; terminal records cannot gain queue eligibility.
         for record in stale:
