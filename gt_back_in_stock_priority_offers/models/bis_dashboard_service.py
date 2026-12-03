@@ -91,7 +91,8 @@ class Dashboard(models.AbstractModel):
     @api.model
     def _action(self, model, domain, name, modes='list,form'):
         return dict(type='ir.actions.act_window', name=name, res_model=model,
-            views=[(False, mode) for mode in modes.split(',')], domain=domain)
+            views=[(False, mode) for mode in modes.split(',')], domain=domain,
+            context={'tz':self.env.context.get('tz') or self.env.user.tz or 'UTC'})
 
     @api.model
     def get_dashboard(self, filters=None):

@@ -47,7 +47,9 @@ export class BisDashboard extends Component {
         this.state.loading = true;
         this.state.error = false;
         try {
-            const data = await this.orm.call("gt.bis.dashboard", "get_dashboard", [JSON.parse(JSON.stringify(this.filters))]);
+            const data = await this.orm.call("gt.bis.dashboard", "get_dashboard", [JSON.parse(JSON.stringify(this.filters))], {
+                context: { tz: luxon.DateTime.local().zoneName },
+            });
             if (sequence === this.sequence) {
                 this.state.data = data;
             }
