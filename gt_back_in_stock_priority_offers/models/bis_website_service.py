@@ -112,6 +112,10 @@ class Offer(models.Model):
                 or not self.allocation_held):
             raise AccessError('Offer unavailable.')
         self._check_scope()
+        product, policy, bucket = self.env['gt.bis.website.service']._scope(
+            website, self.product_id.id, self.allocated_qty, require_out=False, lock=False)
+        if policy != self.policy_id or bucket != self.bucket_id:
+            raise AccessError('Offer scope unavailable.')
         return self
 
     def _acceptance_contract(self, website, identity, digest):

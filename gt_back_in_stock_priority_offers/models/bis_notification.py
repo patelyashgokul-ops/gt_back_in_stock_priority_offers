@@ -71,6 +71,11 @@ class Notification(models.Model):
             if (not o or o.state != 'active' or now >= o.expires_at or not o.allocation_held
                     or o.payment_obligation or o.order_status_uncertain or o.sale_order_id or o.bucket_id.shortage_open):
                 return False
+            try:
+                self.env['gt.bis.website.service']._scope(o.website_id, o.product_id.id,
+                    o.allocated_qty, require_out=False, lock=False)
+            except (ValidationError, AccessError):
+                return False
             if self.notification_type == 'expiry_reminder':
                 return bool(o.policy_id.reminder_enabled and
                     o.expires_at - timedelta(hours=o.policy_id.reminder_before_expiry_hours) <= now)
