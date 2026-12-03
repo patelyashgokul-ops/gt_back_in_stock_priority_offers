@@ -8,3 +8,4 @@ from . import test_phase04_completion
 from . import test_hosted_gateway
 from . import test_reporting
 from . import test_dashboard_http
+from . import test_sales_demonstration

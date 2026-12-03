@@ -1,0 +1,9 @@
+<odoo noupdate="1">
+  <!-- Catalog only; executable lifecycle fixtures are isolated in bis_sales_demo. -->
+  <record id="demo_sneakers" model="product.template"><field name="name">[DEMO] Limited Edition Sneakers</field><field name="type">consu</field><field name="is_storable">True</field><field name="allow_out_of_stock_order">False</field><field name="list_price">99</field></record>
+  <record id="demo_headphones" model="product.template"><field name="name">[DEMO] Wireless Headphones</field><field name="type">consu</field><field name="is_storable">True</field><field name="allow_out_of_stock_order">False</field><field name="list_price">79</field></record>
+  <record id="demo_watch" model="product.template"><field name="name">[DEMO] Collector Edition Watch</field><field name="type">consu</field><field name="is_storable">True</field><field name="allow_out_of_stock_order">False</field><field name="list_price">149</field></record>
+  <record id="demo_backpack" model="product.template"><field name="name">[DEMO] Premium Travel Backpack</field><field name="type">consu</field><field name="is_storable">True</field><field name="allow_out_of_stock_order">False</field><field name="list_price">89</field></record>
+  <record id="demo_controller" model="product.template"><field name="name">[DEMO] Limited Edition Gaming Controller</field><field name="type">consu</field><field name="is_storable">True</field><field name="allow_out_of_stock_order">False</field><field name="list_price">69</field></record>
+  <record id="demo_customer" model="res.partner"><field name="name">[DEMO] Limited Edition Retail Customer</field><field name="email">retail-demo@example.invalid</field></record>
+</odoo>
