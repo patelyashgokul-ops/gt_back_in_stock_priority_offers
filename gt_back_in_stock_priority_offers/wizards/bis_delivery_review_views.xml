@@ -1,0 +1,10 @@
+<odoo>
+  <record id="delivery_review_form" model="ir.ui.view"><field name="name">Verified invitation review</field><field name="model">gt.bis.delivery.review</field><field name="arch" type="xml"><form string="Review Unsent Invitation Hold">
+    <div class="alert alert-warning" role="status">Use only after verifying the delivery problem. This action requires an expired invitation with no Sales Order or payment history. Financial obligations cannot be released here.</div>
+    <group><field name="offer_id"/><field name="reason" placeholder="Explain the verified delivery issue and why this non-financial hold can safely expire."/></group>
+    <footer><button name="action_resolve" type="object" string="Resolve Verified Non-Financial Incident" class="btn-primary"/><button string="Cancel" special="cancel" class="btn-secondary"/></footer>
+  </form></field></record>
+  <record id="offer_delivery_review_form" model="ir.ui.view"><field name="name">Offer non-financial review action</field><field name="model">gt.bis.offer</field><field name="inherit_id" ref="offer_form"/><field name="arch" type="xml">
+    <xpath expr="//header" position="inside"><field name="delivery_review_eligible" invisible="1"/><button name="action_review_delivery_exception" type="object" string="Review Unsent Invitation Hold" invisible="not delivery_review_eligible" groups="gt_back_in_stock_priority_offers.group_manager"/></xpath>
+  </field></record>
+</odoo>

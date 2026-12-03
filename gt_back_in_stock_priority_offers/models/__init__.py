@@ -10,3 +10,4 @@ from . import bis_gateway
 from . import bis_reporting, bis_exception_report, bis_dashboard_service
 from . import bis_sales_report
 from . import bis_manager_activities
+from . import bis_exception_service

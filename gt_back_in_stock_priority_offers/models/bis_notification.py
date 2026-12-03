@@ -8,6 +8,10 @@ from odoo.fields import Domain
 TYPES = ('identity_verification', 'waitlist_confirmation', 'offer_invitation',
          'expiry_reminder', 'offer_expired', 'offer_declined', 'waitlist_cancelled', 'purchase_confirmation')
 
+UNCONFIRMED_INVITATION_EXPIRY = 'Current purchase-link transmission not confirmed before deadline; authorized operational review required.'
+# Process-local capability: serialized RPC context cannot authorize review.
+DELIVERY_REVIEW_AUTHORITY = object()
+
 
 class Notification(models.Model):
     _name = 'gt.bis.notification'
@@ -266,9 +270,9 @@ class Allocation(models.Model):
             n.notification_type in ('offer_invitation', 'expiry_reminder')
             and n.token_revision == offer.token_digest and n.sent_at)
         if (target == 'expired' and offer.state == 'active' and invitation and not current_transmission
+                and self.env.context.get('_bis_delivery_review') is not DELIVERY_REVIEW_AUTHORITY
                 and (now or fields.Datetime.now()) >= offer.expires_at):
-            offer._engine_write({'state': 'exception', 'failure_reason':
-                'Current purchase-link transmission not confirmed before deadline; authorized operational review required.'})
+            offer._engine_write({'state': 'exception', 'failure_reason': UNCONFIRMED_INVITATION_EXPIRY})
             self._event('allocation_exception_detected',
                 'Invitation window exhausted without confirmed Odoo transmission. Hold retained; deadline unchanged.', offer)
             return False
