@@ -118,11 +118,16 @@ class Bucket(models.Model):
         if order.state != 'cancel' or order.order_line.move_ids.filtered(lambda m: m.state not in ('cancel', 'done')):
             raise ValidationError('Order demand still exists; retain allocation.')
         previous = offer.state
+        had_token = bool(offer.token_digest)
         internal(offer)._checkout_write(dict(state=target, allocation_held=False, payment_obligation=False,
             expiry_blocked=False, token_digest=False, token_revoked_at=now, **{target + '_at': now}))
         offer.waitlist_id._service_write({'state': target})
+        self._event('offer_expired' if target == 'expired' else 'offer_declined' if target == 'declined' else 'manual_cancellation',
+                    'Eligible unpaid canonical cart cancelled.', offer, offer.allocated_qty, previous, target)
         self._event('allocation_released', 'Draft order safely cancelled after payment obligation checks.',
                     offer, offer.allocated_qty, previous, target)
+        if had_token:
+            self.env['gt.bis.website.service']._audit('token_revoked', offer.waitlist_id, offer)
         return True
 
 

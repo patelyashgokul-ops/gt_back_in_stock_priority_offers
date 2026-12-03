@@ -249,6 +249,18 @@ class PriorityCheckoutCase(BisCase):
             self.process(tx)
         self.assertEqual(offer.state, 'purchased')
 
+    def test_T228_late_conflicting_success(self):
+        offer, order = self.accept(); tx = self.payment(order)
+        with self.future(offer):
+            self.process(tx, 'error')
+            self.assertEqual(offer.state, 'expired')
+            self.process(tx, 'done')
+        self.assertEqual(tx.state, 'done')
+        self.assertEqual(offer.state, 'expired')
+        self.assertEqual(order.state, 'cancel')
+        self.assertFalse(offer.allocation_held)
+        self.assertTrue(offer.payment_exception)
+
     def test_T229_unsupported(self):
         offer, order = self.accept()
         unsupported = self.env['payment.provider'].create(dict(name='Unverified method', code='none', company_id=self.a.id))
@@ -326,6 +338,47 @@ class PriorityCheckoutCase(BisCase):
         self.assertEqual(offer.state, 'purchased')
         self.assertEqual(self.env['gt.bis.notification'].search_count([('offer_id', '=', offer.id),
             ('notification_type', '=', 'purchase_confirmation')]), 1)
+
+    def test_T246_recover_order_confirmation(self):
+        offer, order = self.accept(); tx = self.payment(order)
+        original = type(order)._bis_finalize
+        with patch.object(type(order), '_bis_finalize', return_value=False):
+            self.process(tx)
+        self.assertEqual(order.state, 'sale')
+        self.assertNotEqual(offer.state, 'purchased')
+        self.assertTrue(offer.allocation_held)
+        offer._reconcile_purchase()
+        self.assertEqual(offer.state, 'purchased')
+
+    def test_T267_business_scenario_A_and_mail(self):
+        self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, -8)
+        first = self.registration()
+        for name in ('b', 'c'):
+            partner = self.env['res.partner'].create(dict(name=name, email=name + '@example.com'))
+            self.registration(email=partner.email, customer_identity_key=partner.email, partner_id=partner.id)
+        offers = self.bucket._allocate()
+        self.assertEqual(len(offers), 2)
+        offer = offers.filtered(lambda o: o.waitlist_id == first)
+        offer, order = self.accept(offer)
+        tx = self.payment(order); self.process(tx)
+        self.assertEqual(offer.state, 'purchased')
+        self.assertTrue((offers - offer).allocation_held)
+        self.assertEqual(self.env['gt.bis.waitlist'].search_count([('bucket_id', '=', self.bucket.id), ('state', '=', 'waiting')]), 1)
+        self.assertEqual(self.bucket._availability()['allocatable'], 0)
+        notification = self.env['gt.bis.notification'].search([('offer_id', '=', offer.id), ('notification_type', '=', 'purchase_confirmation')])
+        self.assertEqual(len(notification), 1)
+        self.assertEqual(notification.state, 'queued')
+        self.assertIn(order.name, notification.mail_id.body_html)
+        self.assertNotIn('/priority-stock/offer#', notification.mail_id.body_html)
+        self.assertEqual(self.env['gt.bis.notification']._prepare('purchase_confirmation', offer=offer), notification)
+
+    def test_T270_stop_intake_preserves_offer(self):
+        offer, order = self.accept()
+        self.policy.write({'allow_waitlist': False})
+        offer._authorize_customer(self.site, offer.customer_identity_snapshot, offer.token_digest, action=False)
+        self.assertTrue(offer.allocation_held)
+        self.assertEqual(self.site2._get_product_available_qty(self.product), 9)
+        self.invalid(lambda: self.policy.write({'active': False}))
 
     def test_T249_activity_deduplication(self):
         self.policy.shortage_manager_id = self.manager

@@ -174,7 +174,7 @@ class PriorityStock(http.Controller):
             self._ready(existing=True)
             if confirm != 'yes':
                 raise ValidationError(_('Explicit confirmation required.'))
-            offer, proof = self._authorized_offer()
+            offer, proof = self._authorized_offer(action=False)
             offer._decline_verified(request.env.website, proof['identity'], proof['digest'])
             request.session.pop('bis_offer_authorized', None)
             return self._page(message=_('Your priority offer has been declined.'))

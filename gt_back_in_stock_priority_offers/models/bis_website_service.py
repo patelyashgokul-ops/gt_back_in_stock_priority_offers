@@ -130,7 +130,7 @@ class Offer(models.Model):
 
     def _decline_verified(self, website, identity, digest):
         self.bucket_id._lock()
-        self._authorize_customer(website, identity, digest)
+        self._authorize_customer(website, identity, digest, action=False)
         if not self.bucket_id._release_offer(self, 'declined'):
             raise ValidationError('This offer requires order or payment review.')
         self.env['gt.bis.notification']._prepare('offer_declined', offer=self)
