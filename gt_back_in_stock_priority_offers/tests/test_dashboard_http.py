@@ -78,3 +78,9 @@ class DashboardHttp(BrowserCleanupMixin, BisCase, HttpCase):
                 console.log('test successful');
             })();
         """,ready="Boolean(document.querySelector('.o_pivot_view'))",login=self.operator.login,timeout=90)
+
+    def test_T346_native_company_switch(self):
+        self.registration()
+        self.operator.company_ids = [(4,self.b.id)]
+        action = self.env.ref('gt_back_in_stock_priority_offers.action_dashboard')
+        self.start_tour('/odoo/action-%s' % action.id,'bis_dashboard_company_switch',login=self.operator.login,timeout=90)

@@ -52,4 +52,5 @@
             'web.assets_backend': ['gt_back_in_stock_priority_offers/static/src/components/bis_dashboard/bis_dashboard.js',
                                    'gt_back_in_stock_priority_offers/static/src/components/bis_dashboard/bis_dashboard.xml',
                                    'gt_back_in_stock_priority_offers/static/src/components/bis_dashboard/bis_dashboard.scss'],
-            'web.assets_tests': ['gt_back_in_stock_priority_offers/static/tests/tours/bis_checkout.js']}}
+            'web.assets_tests': ['gt_back_in_stock_priority_offers/static/tests/tours/bis_checkout.js',
+                                 'gt_back_in_stock_priority_offers/static/tests/tours/bis_dashboard.js']}}
