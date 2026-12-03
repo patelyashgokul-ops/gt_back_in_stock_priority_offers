@@ -90,6 +90,16 @@ class CompletionModels(BisCase, MockSmtplibCase):
         manual.order_line.product_uom_qty = 2
         self.assertEqual(manual.order_line.product_uom_qty, 2)
 
+    def test_client_context_cannot_fabricate_payment_success(self):
+        offer, order = self.accept()
+        self.invalid(lambda: self.payment(order, state='done'), AccessError)
+        tx = self.payment(order)
+        self.invalid(lambda: tx.with_context(payment_safe_write=True).write({'state': 'done'}), AccessError)
+        self.assertEqual(tx.state, 'draft')
+        self.assertTrue(offer.allocation_held)
+        self.process(tx)
+        self.assertEqual(offer.state, 'purchased')
+
     def test_T271_native_outbound_notifications(self):
         self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, -9)
         offer = self.offer()

@@ -1,7 +1,7 @@
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
-from .bis_checkout_service import internal
+from .bis_checkout_service import authorized, internal
 
 
 class PaymentTransaction(models.Model):
@@ -26,6 +26,8 @@ class PaymentTransaction(models.Model):
             if protected and vals.get('operation') not in ('refund', 'online_direct', 'online_redirect', 'online_token'):
                 raise ValidationError('This payment operation is not supported for protected inventory checkout.')
             if protected and vals.get('operation') != 'refund':
+                if vals.get('state', 'draft') != 'draft':
+                    raise AccessError('Protected payment facts must originate in native provider processing.')
                 if not self.env.su or len(orders) != 1:
                     raise AccessError('Protected website payments require one authorized order.')
                 order = protected
@@ -59,10 +61,18 @@ class PaymentTransaction(models.Model):
     def write(self, vals):
         if any(k.startswith('gt_bis_') for k in vals):
             raise AccessError('Protected payment linkage is immutable.')
+        if 'state' in vals and self.sudo().filtered('gt_bis_order_id') and not authorized(self):
+            raise AccessError('Client context cannot authorize protected payment state changes.')
         if self.sudo().filtered('gt_bis_order_id') and {
                 'amount', 'currency_id', 'company_id', 'partner_id', 'sale_order_ids', 'provider_id', 'operation'} & vals.keys():
             raise AccessError('A protected payment attempt cannot be reassigned or repriced.')
         return super().write(vals)
+
+    def _update_state(self, allowed_states, target_state, state_message):
+        # Native private provider processing is the authority. Serialized RPC
+        # payment_safe_write=True cannot supply this in-process capability.
+        records = internal(self.sudo()) if self.sudo().filtered('gt_bis_order_id') else self
+        return super(PaymentTransaction, records)._update_state(allowed_states, target_state, state_message)
 
     def _bis_matches_order(self, order):
         self.ensure_one()

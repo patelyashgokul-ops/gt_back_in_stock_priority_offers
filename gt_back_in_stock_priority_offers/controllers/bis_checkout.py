@@ -128,6 +128,17 @@ class ProtectedCart(Cart):
 
 
 class PriorityOrderConfirmation(WebsiteSale):
+    @http.route()
+    def shop_payment_validate(self, sale_order_id=None, **post):
+        if sale_order_id is not None:
+            try:
+                sale_order_id = int(sale_order_id)
+            except (TypeError, ValueError):
+                return request.not_found()
+            if sale_order_id != request.session.get('sale_last_order_id'):
+                return request.not_found()
+        return super().shop_payment_validate(sale_order_id=sale_order_id, **post)
+
     def _get_shop_payment_values(self, order, **kwargs):
         values = super()._get_shop_payment_values(order, **kwargs)
         if order._bis_buckets():

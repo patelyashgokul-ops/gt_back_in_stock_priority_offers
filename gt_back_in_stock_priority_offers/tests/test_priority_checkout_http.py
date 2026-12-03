@@ -11,6 +11,10 @@ from .common import BisCase, BrowserCleanupMixin
 
 @tagged('post_install', '-at_install', 'bis_phase04')
 class PriorityCheckoutHttp(BrowserCleanupMixin, BisCase, HttpCase):
+    def url_open(self, *args, **kwargs):
+        kwargs.setdefault('timeout', 30)
+        return super().url_open(*args, **kwargs)
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -89,7 +93,8 @@ class PriorityCheckoutHttp(BrowserCleanupMixin, BisCase, HttpCase):
         with self.gate():
             token = self.proof(offer)
             self.url_open('/priority-stock/offer/accept', data=dict(csrf_token=token))
-            self.url_open('/shop/payment/validate?sale_order_id=' + str(offer.sale_order_id.id))
+            response = self.url_open('/shop/payment/validate?sale_order_id=' + str(offer.sale_order_id.id))
+            self.assertEqual(response.status_code, 404)
         self.assertNotEqual(offer.state, 'purchased')
         self.assertNotEqual(offer.sale_order_id.state, 'sale')
 
