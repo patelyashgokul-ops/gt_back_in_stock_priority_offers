@@ -3,7 +3,7 @@ from odoo.exceptions import ValidationError
 
 class Bucket(models.Model):
     _name = 'gt.bis.stock.bucket'
-    _inherit = 'gt.bis.protected'
+    _inherit = ['gt.bis.protected', 'mail.thread', 'mail.activity.mixin']
     _description = 'Canonical Stock Scope'
     company_id = fields.Many2one('res.company', required=True)
     warehouse_id = fields.Many2one('stock.warehouse', required=True, check_company=True)

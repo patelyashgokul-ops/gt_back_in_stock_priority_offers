@@ -47,7 +47,7 @@ class TestAllocation(BisCase):
         self.assertEqual(self.bucket._availability()['free'], 2)
 
     def test_T52_incoming(self):
-        self.env['stock.move'].create(dict(name='Incoming', product_id=self.product.id,
+        self.env['stock.move'].create(dict(product_id=self.product.id,
             product_uom_qty=10, uom_id=self.product.uom_id.id, company_id=self.a.id,
             location_id=self.env.ref('stock.stock_location_suppliers').id,
             location_dest_id=self.wa.lot_stock_id.id))._action_confirm()
