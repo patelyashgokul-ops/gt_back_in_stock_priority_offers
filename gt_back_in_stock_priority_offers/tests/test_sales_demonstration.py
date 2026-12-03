@@ -48,7 +48,23 @@ class SalesDemonstration(BisCase):
             waiters |= self.registration(email=email, customer_identity_key=email, partner_id=partner.id)
         self.assertEqual(self.bucket._availability()['free'], 0)
         self.assertEqual(len(self.bucket._eligible_waiters()), 5)
-        self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, 2)
+        receipt = self.env['stock.picking'].create({
+            'picking_type_id': self.wa.in_type_id.id,
+            'location_id': self.env.ref('stock.stock_location_suppliers').id,
+            'location_dest_id': self.wa.lot_stock_id.id,
+            'move_ids': [(0, 0, {'name': 'Demo inventory receipt',
+                'product_id': self.product.id, 'product_uom_qty': 2,
+                'uom_id': self.product.uom_id.id,
+                'location_id': self.env.ref('stock.stock_location_suppliers').id,
+                'location_dest_id': self.wa.lot_stock_id.id})],
+        })
+        receipt.action_confirm()
+        self.assertEqual(self.bucket._availability()['allocatable'], 0)
+        self.assertFalse(self.bucket._allocate(), 'Unreceived stock must not allocate')
+        receipt.move_ids.write({'quantity': 2, 'picked': True})
+        receipt.button_validate()
+        self.assertEqual(receipt.state, 'done')
+        self.assertEqual(self.bucket._availability()['free'], 2)
         offers = self.bucket._allocate()
         self.assertEqual(offers.waitlist_id, waiters[:2])
         self.assertEqual(waiters.mapped('state'), ['offered', 'offered', 'waiting', 'waiting', 'waiting'])
