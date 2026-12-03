@@ -239,7 +239,12 @@ class SaleOrder(models.Model):
         now = fields.Datetime.now()
         internal(offer)._checkout_write(dict(state='purchased', allocation_held=False, purchased_at=now,
             payment_obligation=False, expiry_blocked=False, token_digest=False,
-            token_consumed_at=now, token_revoked_at=now))
+            token_consumed_at=now, token_revoked_at=now, payment_exception=False,
+            last_payment_reconciled_at=now))
+        internal(self.sudo()).write({'gt_bis_exception_status': False})
+        if offer.payment_activity_id:
+            offer.payment_activity_id.action_feedback(feedback='Standard payment, confirmed order and native demand verified.')
+            internal(offer)._checkout_write({'payment_activity_id': False})
         offer.waitlist_id._service_write({'state': 'purchased'})
         offer.bucket_id._event('purchase_completed', 'Captured payment and confirmed native demand verified.', offer, offer.allocated_qty)
         self.env['gt.bis.notification'].sudo()._prepare('purchase_confirmation', offer=offer)
