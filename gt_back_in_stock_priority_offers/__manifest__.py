@@ -1,6 +1,7 @@
 {'name': 'Back-in-Stock Priority Offers',
  'summary': 'Verified waitlists and secure time-limited restock offers',
  'author': 'Golok Technology',
+ 'support': 'patelyash.gokul@gmail.com',
  'version': '20.0.1.0.0',
  'license': 'OPL-1',
  'category': 'Sales/Sales',
