@@ -118,3 +118,11 @@ class HostedGateway(BisCase, HttpCase):
         self.assertEqual(offer.payment_exception_kind, 'conflicting_payment')
         self.assertNotEqual(order.state, 'sale')
 
+    def test_unknown_provider_status_does_not_release(self):
+        offer, order, tx = self.attempt()
+        self.notification(tx, 794)
+        self.assertEqual(tx.state, 'error')  # Native adapter's unsupported status.
+        self.assertTrue(order.gt_bis_financial_exception)
+        self.assertTrue(offer.payment_obligation)
+        self.assertTrue(offer.allocation_held)
+
