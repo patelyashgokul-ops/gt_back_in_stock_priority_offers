@@ -14,10 +14,17 @@ class BrowserCleanupMixin:
         import psutil
         from contextlib import ExitStack
         from unittest.mock import patch
+        from odoo.tests.common import ChromeBrowser
 
         original_name = psutil.Process.name
         original_status = psutil.Process.status
         original_kill = psutil.Process.kill
+        original_wait = ChromeBrowser._wait_code_ok
+
+        def capture_success(browser, *capture_args, **capture_kwargs):
+            result = original_wait(browser, *capture_args, **capture_kwargs)
+            browser.take_screenshot(prefix='release_').result(timeout=15)
+            return result
 
         def name(process):
             try:
@@ -41,6 +48,7 @@ class BrowserCleanupMixin:
             stack.enter_context(patch.object(psutil.Process, 'name', name))
             stack.enter_context(patch.object(psutil.Process, 'status', status))
             stack.enter_context(patch.object(psutil.Process, 'kill', kill))
+            stack.enter_context(patch.object(ChromeBrowser, '_wait_code_ok', capture_success))
             return super().browser_js(*args, **kwargs)
 
 class BisCase(TransactionCase):
