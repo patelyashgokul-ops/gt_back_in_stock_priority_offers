@@ -1,0 +1,40 @@
+"""Native backend release surfaces, with screenshots from real Chromium."""
+from odoo.tests import HttpCase, tagged
+from .common import BisCase, BrowserCleanupMixin
+
+
+@tagged('post_install', '-at_install', 'bis_release_ui')
+class ReleaseUi(BrowserCleanupMixin, BisCase, HttpCase):
+    def test_release_backend_surfaces(self):
+        registration = self.registration()
+        self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, 1)
+        self.bucket._allocate()
+        self.env['gt.bis.notification']._prepare('waitlist_confirmation', waitlist=registration)
+        for name in ('action_waitlist', 'action_offer', 'action_event',
+                'action_notification', 'action_policy', 'action_demand_scopes',
+                'action_pending_offers', 'action_exceptions'):
+            action = self.env.ref('gt_back_in_stock_priority_offers.'+name)
+            self.browser_js('/odoo/action-%s' % action.id, """
+                if (!document.querySelector('.o_list_view')) throw new Error('Native list missing');
+                if (document.querySelector('.o_error_dialog')) throw new Error('Backend error dialog');
+                console.log('test successful');
+            """, ready="Boolean(document.querySelector('.o_list_view'))", login=self.manager.login, timeout=90)
+        preview = self.env['gt.bis.allocation.preview'].with_user(self.manager).create({
+            'company_id':self.a.id,'warehouse_id':self.wa.id,'product_id':self.product.id})
+        preview.action_preview()
+        action = self.env['ir.actions.act_window'].create(dict(name='Allocation Preview',
+            res_model=preview._name,res_id=preview.id,view_mode='form'))
+        self.browser_js('/odoo/action-%s' % action.id, """
+            if (!document.querySelector('.o_form_view').textContent.includes('Snapshot'))
+                throw new Error('Allocation snapshot missing');
+            console.log('test successful');
+        """, ready="Boolean(document.querySelector('.o_form_view'))",login=self.manager.login,timeout=90)
+
+    def test_release_mobile_waitlist(self):
+        self.browser_size='390x844'
+        self.registration()
+        action=self.env.ref('gt_back_in_stock_priority_offers.action_waitlist')
+        self.browser_js('/odoo/action-%s' % action.id,"""
+            if (document.documentElement.scrollWidth > innerWidth+1) throw new Error('Page overflow');
+            console.log('test successful');
+        """,ready="Boolean(document.querySelector('.o_list_view'))",login=self.operator.login,timeout=90)
