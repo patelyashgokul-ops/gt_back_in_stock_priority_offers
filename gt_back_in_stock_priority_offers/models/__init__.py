@@ -5,3 +5,4 @@ from . import bis_allocation_service
 from . import bis_identity_challenge, bis_website_service, bis_notification, bis_product_website
 from . import bis_checkout_service, bis_checkout_hold, sale_order, sale_order_line
 from . import bis_purchase, payment_transaction, bis_stock_protection
+from . import bis_readiness

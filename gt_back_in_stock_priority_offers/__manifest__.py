@@ -5,6 +5,7 @@
  'license': 'OPL-1',
  'category': 'Sales/Sales',
  'depends': ['website_sale_stock',
+             'payment_buckaroo',
              'website_sale',
              'sale_stock',
              'stock',

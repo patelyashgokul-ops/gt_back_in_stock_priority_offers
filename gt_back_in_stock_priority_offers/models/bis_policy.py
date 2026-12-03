@@ -70,5 +70,5 @@ class Policy(models.Model):
                 raise ValidationError('Product is unavailable to this scope.')
             if r.active and t.allow_out_of_stock_order:
                 raise ValidationError('Disable selling out of stock first.')
-            if r.automation_enabled:
-                raise ValidationError('Automation is disabled until checkout protection is implemented.')
+            if r.automation_enabled and not r.website_id.sudo().bis_production_enabled:
+                raise ValidationError('Explicit verified website activation is required before enabling allocations.')
