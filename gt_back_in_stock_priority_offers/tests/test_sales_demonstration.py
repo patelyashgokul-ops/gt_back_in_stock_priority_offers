@@ -1,5 +1,7 @@
 """Actual inventory, native isolated payment and supported test-time rotation."""
 from datetime import timedelta
+import json
+from pathlib import Path
 import re
 from unittest.mock import patch
 from odoo import fields, models
@@ -142,3 +144,20 @@ class SalesDemonstration(BrowserCleanupMixin, BisCase, HttpCase, MockSmtplibCase
                 })();
             """, ready="Boolean(document.querySelector('.gt_bis_dashboard [data-kpi=waiting]'))",
                 login=self.operator.login, timeout=90)
+            output = Path(__file__).resolve().parents[1]/'.test/release'
+            output.mkdir(parents=True, exist_ok=True)
+            (output/'demo_result.json').write_text(json.dumps({
+                'database': self.env.cr.dbname,
+                'receipt_state': receipt.state,
+                'verified_registrations': len(waiters),
+                'invitations_transmitted_to_mock_smtp': len(invitations.filtered(lambda n:n.state=='sent')),
+                'completed': counts['purchased'], 'expired': counts['expired'],
+                'active': counts['active'], 'waiting': counts['waiting'],
+                'logical_units': self.bucket._availability()['holds'],
+                'availability': self.bucket._availability(),
+                'order_state': order.state,
+                'native_moves': order.order_line.move_ids.read(['state','product_uom_qty','quantity']),
+                'authorization_consumed': bool(first.token_consumed_at and not first.token_digest),
+                'browser_dashboard_verified': True,
+                'external_smtp_or_gateway_used': False,
+            }, indent=2, default=str), encoding='utf-8')
