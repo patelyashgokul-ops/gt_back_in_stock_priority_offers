@@ -157,6 +157,7 @@ class CompletionModels(BisCase, MockSmtplibCase):
         self.policy.automation_enabled = True
         self.assertTrue(self.policy.automation_enabled)
         offer, order = self.accept()
+        self.invalid(lambda: self.payment(order))  # Demo cannot satisfy production payment.
         self.site.with_user(self.manager).action_bis_disable()
         self.assertFalse(self.site.bis_production_enabled)
         self.assertFalse(self.policy.automation_enabled)

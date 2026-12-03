@@ -142,11 +142,14 @@ class PriorityOrderConfirmation(WebsiteSale):
     def _get_shop_payment_values(self, order, **kwargs):
         values = super()._get_shop_payment_values(order, **kwargs)
         if order._bis_buckets():
+            site = order.website_id.sudo()
+            production = site.bis_existing_enabled
             methods = values.get('payment_methods_sudo')
             if methods is not None:
                 values['payment_methods_sudo'] = methods.filtered(lambda m:
-                    m.provider_id.code == 'buckaroo' or
-                    (m.provider_id.code == 'demo' and not m.provider_id.is_live))
+                    (m.provider_id.code == 'buckaroo' and m.provider_id.is_live
+                     and (not production or m.provider_id == site.bis_payment_provider_id)) or
+                    (m.provider_id.code == 'demo' and not m.provider_id.is_live and not production))
             if 'tokens_sudo' in values:
                 values['tokens_sudo'] = values['tokens_sudo'].browse()
         return values

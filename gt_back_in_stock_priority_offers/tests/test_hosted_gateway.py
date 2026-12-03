@@ -61,6 +61,19 @@ class HostedGateway(BisCase, HttpCase):
         self.assertEqual(tx.state, 'draft')
         self.assertEqual(self.bucket._availability()['allocatable'], 2)
 
+    def test_activated_production_uses_configured_live_hosted_provider(self):
+        self.site.bis_payment_provider_id = self.provider
+        self.a.email = 'store@example.test'
+        self.env['ir.mail_server'].create(dict(name='Isolated SMTP', smtp_host='127.0.0.1', smtp_port=2525))
+        self.site.with_user(self.manager).action_bis_enable()
+        self.provider.is_live = False
+        self.invalid(self.attempt)
+        self.provider.is_live = True
+        offer, order, tx = self.attempt()
+        self.notification(tx, 190)
+        self.assertEqual(order.state, 'sale')
+        self.assertEqual(offer.state, 'purchased')
+
     def test_signed_pending_success_and_repeat(self):
         offer, order, tx = self.attempt()
         self.notification(tx, 790)
