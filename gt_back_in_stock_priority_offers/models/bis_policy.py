@@ -58,7 +58,7 @@ class Policy(models.Model):
             t = r.product_tmpl_id
             if ('bom_ids' in t._fields and t.bom_ids.filtered(lambda b:b.type == 'phantom')):
                 raise ValidationError('Kits are unsupported.')
-            if t.type != 'consu' or not t.is_storable or not t.sale_ok or t.uom_id.rounding != 1 or t.tracking:
+            if t.type != 'consu' or not t.is_storable or not t.sale_ok or t.uom_id != self.env.ref('uom.product_uom_unit') or t.tracking:
                 raise ValidationError('Only untracked whole-unit inventory goods are supported.')
             if t.company_id and t.company_id != r.company_id or t.website_id and t.website_id != r.website_id:
                 raise ValidationError('Product is unavailable to this scope.')
