@@ -39,9 +39,9 @@ class Offer(models.Model):
         user = self.policy_id.shortage_manager_id
         if user and not self.payment_activity_id:
             activity = self.env['mail.activity'].create(dict(
-                res_model_id=self.env['ir.model']._get_id(self._name), res_id=self.id,
+                res_model_id=self.env['ir.model']._get_id('gt.bis.stock.bucket'), res_id=self.bucket_id.id,
                 activity_type_id=self.env.ref('mail.mail_activity_data_todo').id,
-                user_id=user.id, summary='Priority purchase requires reconciliation', note=reason))
+                user_id=user.id, summary='Priority purchase requires reconciliation', note=self.name + ': ' + reason))
             values['payment_activity_id'] = activity.id
         internal(self)._checkout_write(values)
         if self.sale_order_id:

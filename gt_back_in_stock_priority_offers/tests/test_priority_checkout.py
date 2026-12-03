@@ -251,8 +251,8 @@ class PriorityCheckoutCase(BisCase):
 
     def test_T229_unsupported(self):
         offer, order = self.accept()
-        self.provider.is_live = True
-        self.invalid(lambda: self.payment(order))
+        unsupported = self.env['payment.provider'].create(dict(name='Unverified method', code='none', company_id=self.a.id))
+        self.invalid(lambda: self.payment(order, provider_id=unsupported.id))
         self.assertFalse(offer.payment_obligation)
 
     def test_T230_zero_total(self):
@@ -375,8 +375,8 @@ class PriorityCheckoutCase(BisCase):
 
     def test_T262_cross_company(self):
         offer, order = self.accept()
-        self.provider.company_id = self.b
-        self.invalid(lambda: self.payment(order))
+        provider = self.env['payment.provider'].create(dict(name='Other company demo', code='demo', company_id=self.b.id))
+        self.invalid(lambda: self.payment(order, provider_id=provider.id))
 
     def test_T263_cross_website(self):
         offer = self.offer(); offer._rotate_token()
