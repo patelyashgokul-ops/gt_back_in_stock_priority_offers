@@ -155,6 +155,12 @@ class DashboardHttp(BrowserCleanupMixin, BisCase, HttpCase):
             notification._record_result('failed')
         self.bucket._expire()
         self.assertEqual(offer.state,'exception')
+        # The preceding browser fixture changes this user's Sales groups and
+        # rolls them back. Rebuild native authentication caches before opening
+        # a new session; retain all actual browser/RPC/security assertions.
+        self.env.flush_all()
+        self.env.invalidate_all()
+        self.env.registry.clear_cache()
         action=self.form_action(offer)
         self.browser_js('/odoo/action-%s'%action.id,"""
             (async () => {
