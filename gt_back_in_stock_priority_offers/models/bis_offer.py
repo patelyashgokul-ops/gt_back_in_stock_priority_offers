@@ -81,16 +81,22 @@ class Offer(models.Model):
             raise AccessError('Internal lifecycle service required.')
         return super()._service_write(vals)
 
-    @api.constrains('company_id','website_id','warehouse_id','product_id','policy_id','bucket_id','waitlist_id','partner_id','email','allocated_qty','issued_at','expires_at','validity_hours_snapshot','state','sale_order_id','allocation_held','claimed_at','purchased_at','expired_at','declined_at','cancelled_at')
+    @api.constrains('company_id','website_id','warehouse_id','product_id','policy_id','bucket_id','waitlist_id','partner_id','email','allocated_qty','issued_at','expires_at','validity_hours_snapshot','state','sale_order_id','sale_order_line_id','customer_identity_snapshot','allocation_held','claimed_at','purchased_at','expired_at','declined_at','cancelled_at')
     def _validate(self):
         self._check_scope()
         for r in self:
             w = r.waitlist_id
+            if r.customer_identity_snapshot != w.customer_identity_key:
+                raise ValidationError('Immutable customer identity snapshot required.')
+            line = r.sale_order_line_id
+            if line and (line.order_id != r.sale_order_id or line.product_id != r.product_id
+                         or line.company_id != r.company_id):
+                raise ValidationError('Order demand link must match the offer scope.')
             for f in ('company_id','website_id','warehouse_id','product_id','policy_id','bucket_id','partner_id','email'):
                 if r[f] != w[f]: raise ValidationError('Offer must match registration scope and customer.')
             if not w.verified_at or not w.customer_identity_key or not w.policy_id.active:
                 raise ValidationError('Verified customer identity required.')
-            if r.allocated_qty <= 0 or r.allocated_qty > w.requested_qty:
+            if r.allocated_qty <= 0 or r.allocated_qty > w.requested_qty or (not r.id and r.allocated_qty > w.policy_id.offer_quantity):
                 raise ValidationError('Invalid allocation quantity.')
             if r.expires_at <= r.issued_at or not 0 < r.validity_hours_snapshot <= 720:
                 raise ValidationError('Invalid offer timestamps.')

@@ -52,7 +52,10 @@ class TestFoundation(BisCase):
         r=self.registration(); self.offer(r); self.invalid(lambda:self.offer(r),UniqueViolation)
     def test_T28_transition(self):
         o=self.offer(); self.invalid(lambda:o._transition('active'))
-        o._transition('expired'); self.invalid(lambda:o._transition('claimed'))
+        # Phase 2 enforces real time expiry; an unexpired offer cannot release.
+        self.assertFalse(o._transition('expired'))
+        o.bucket_id._release_offer(o, now=o.expires_at)
+        self.invalid(lambda:o._transition('claimed'))
     def test_T29_purchase(self): self.invalid(lambda:self.offer(state='purchased',allocation_held=False))
     def test_T30_digest(self):
         o=self.offer(); token=o._rotate_token(); self.assertNotEqual(token,o.token_digest); self.assertTrue(o._check_token(token,'verified@example.com')); self.assertFalse(o._check_token(token,'other@example.com'))

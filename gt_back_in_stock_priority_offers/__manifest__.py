@@ -1,7 +1,7 @@
 {'name': 'Back-in-Stock Priority Offers',
  'summary': 'Backend foundation for exclusive, time-limited restock offers',
  'author': 'Golok Technology',
- 'version': '20.0.1.0.0',
+ 'version': '20.0.2.0.0',
  'license': 'OPL-1',
  'category': 'Sales/Sales',
  'depends': ['website_sale_stock',
@@ -14,8 +14,8 @@
  'price': 99.0,
  'currency': 'USD',
  'website': 'mailto:patelyash.gokul@gmail.com?subject=Schedule%20Demo%20-%20Back-in-Stock%20Priority%20Offers',
- 'description': 'Phase 1 backend foundation. Customer registration, '
-                'allocation, checkout protection and delivery are not enabled. '
+ 'description': 'Backend FIFO allocation and expiry engine. Production automation, '
+                'customer registration, checkout protection and delivery are not enabled. '
                 'Schedule Demo: patelyash.gokul@gmail.com',
  'data': ['security/bis_security.xml',
           'security/bis_access.xml',
@@ -26,4 +26,7 @@
           'views/bis_event_views.xml',
           'views/product_template_views.xml',
           'views/website_views.xml',
-          'views/bis_menu.xml']}
+          'views/bis_menu.xml',
+          'data/bis_cron_data.xml',
+          'wizards/bis_allocation_preview_views.xml',
+          'views/bis_allocation_views.xml']}

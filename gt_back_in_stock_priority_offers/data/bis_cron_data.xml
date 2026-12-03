@@ -1,0 +1,24 @@
+<odoo noupdate="1">
+  <record id="user_bis_scheduler" model="res.users">
+    <field name="name">Priority Offers Scheduler</field><field name="login">__gt_bis_scheduler__</field>
+    <field name="active" eval="False"/><field name="group_ids" eval="[(6, 0, [ref('group_operator')])]"/>
+  </record>
+  <record id="cron_allocation" model="ir.cron">
+    <field name="name">Priority Offers: FIFO allocation (release gated)</field>
+    <field name="model_id" ref="model_gt_bis_stock_bucket"/><field name="state">code</field>
+    <field name="code">model._cron_process('allocation')</field><field name="user_id" ref="user_bis_scheduler"/>
+    <field name="interval_number">5</field><field name="interval_type">minutes</field><field name="active" eval="False"/>
+  </record>
+  <record id="cron_expiry" model="ir.cron">
+    <field name="name">Priority Offers: expiry (release gated)</field>
+    <field name="model_id" ref="model_gt_bis_stock_bucket"/><field name="state">code</field>
+    <field name="code">model._cron_process('expiry')</field><field name="user_id" ref="user_bis_scheduler"/>
+    <field name="interval_number">5</field><field name="interval_type">minutes</field><field name="active" eval="False"/>
+  </record>
+  <record id="cron_reconcile" model="ir.cron">
+    <field name="name">Priority Offers: shortage reconciliation (release gated)</field>
+    <field name="model_id" ref="model_gt_bis_stock_bucket"/><field name="state">code</field>
+    <field name="code">model._cron_process('reconcile')</field><field name="user_id" ref="user_bis_scheduler"/>
+    <field name="interval_number">15</field><field name="interval_type">minutes</field><field name="active" eval="False"/>
+  </record>
+</odoo>
