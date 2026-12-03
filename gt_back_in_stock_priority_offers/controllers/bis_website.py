@@ -31,7 +31,7 @@ class PriorityStock(http.Controller):
         if (request.httprequest.content_length or 0) > 4096:
             raise ValidationError(_('Request too large.'))
         if existing:
-            request.env['gt.bis.stock.bucket']._assert_production_ready()
+            request.env.website._bis_existing_ready()
         else:
             request.env.website._bis_ready()
         if not request.env.website.has_ecommerce_access():

@@ -1,0 +1,14 @@
+<odoo>
+    <record id="website_bis_activation" model="ir.ui.view">
+        <field name="name">website.priority.activation</field><field name="model">website</field>
+        <field name="inherit_id" ref="website.view_website_form"/>
+        <field name="arch" type="xml"><xpath expr="//sheet" position="inside">
+            <group string="Priority checkout readiness" groups="gt_back_in_stock_priority_offers.group_manager">
+                <field name="bis_payment_provider_id"/>
+                <field name="bis_production_enabled"/>
+                <button type="object" name="action_bis_enable" string="Verify and enable priority workflows" invisible="bis_production_enabled"/>
+                <button type="object" name="action_bis_disable" string="Stop new priority allocations" invisible="not bis_production_enabled"/>
+            </group>
+        </xpath></field>
+    </record>
+</odoo>

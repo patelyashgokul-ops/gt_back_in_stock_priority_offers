@@ -222,7 +222,7 @@ class Mail(models.Model):
             n = n.with_company(n.company_id)
             # Standard queue processing cannot bypass the application code gate.
             try:
-                self.env['gt.bis.stock.bucket']._assert_production_ready()
+                n.website_id._bis_existing_ready()
             except UserError:
                 mail.sudo().write({'state': 'cancel', 'body_html': ''})
                 n.sudo()._service_write({'state': 'cancelled'})

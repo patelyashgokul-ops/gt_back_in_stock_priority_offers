@@ -16,6 +16,8 @@ class Website(models.Model):
 
     bis_production_enabled = fields.Boolean(default=False, readonly=True,
         groups='gt_back_in_stock_priority_offers.group_manager', copy=False)
+    bis_existing_enabled = fields.Boolean(default=False, readonly=True, copy=False,
+        groups='gt_back_in_stock_priority_offers.group_manager')
     bis_payment_provider_id = fields.Many2one('payment.provider',
         groups='gt_back_in_stock_priority_offers.group_manager', check_company=True)
 
@@ -67,7 +69,7 @@ class Website(models.Model):
         self._bis_manager()
         for site in self:
             site._bis_operational_check()
-        internal(self.sudo()).write({'bis_production_enabled': True})
+        internal(self.sudo()).write({'bis_production_enabled': True, 'bis_existing_enabled': True})
         return True
 
     def action_bis_disable(self):
@@ -78,9 +80,17 @@ class Website(models.Model):
         return True
 
     def write(self, vals):
-        if 'bis_production_enabled' in vals and not authorized(self):
+        if {'bis_production_enabled', 'bis_existing_enabled'} & vals.keys() and not authorized(self):
             raise AccessError('Use explicit verified website activation/deactivation.')
         return super().write(vals)
+
+    def _bis_existing_ready(self):
+        self.ensure_one()
+        if self.sudo().bis_existing_enabled:
+            if release.version_info[0] != 20 or not IMPLEMENTATION_REVISION:
+                raise UserError('Verified checkout implementation required.')
+            return True
+        return self.env['gt.bis.stock.bucket']._assert_production_ready()
 
 
 class Bucket(models.Model):
@@ -94,10 +104,3 @@ class Bucket(models.Model):
         site._bis_operational_check()
 
 
-class Policy(models.Model):
-    _inherit = 'gt.bis.policy'
-
-    def _validate(self):
-        # The foundation validator still checks every stock/configuration rule.
-        # Its old unconditional gate is superseded below in bis_policy.py.
-        return super()._validate()
