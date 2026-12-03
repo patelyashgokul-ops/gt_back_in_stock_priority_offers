@@ -10,6 +10,11 @@ class SalesReport(models.Model):
     _description = 'Offer-Linked Untaxed Sales Analysis'
     _auto = False
     _order = 'purchased_at desc, id desc'
+    _depends = {
+        'gt.bis.offer': ['state','purchased_at','company_id','website_id','warehouse_id','product_id','sale_order_id','sale_order_line_id'],
+        'sale.order': ['state','currency_id','date_order'],
+        'sale.order.line': ['order_id','product_id','is_delivery','price_subtotal'],
+    }
 
     offer_id = fields.Many2one('gt.bis.offer', readonly=True)
     company_id = fields.Many2one('res.company', readonly=True)

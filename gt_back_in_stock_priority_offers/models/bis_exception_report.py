@@ -9,6 +9,21 @@ class ExceptionReport(models.Model):
     _description = 'Current Priority Operational Incident'
     _auto = False
     _order = 'severity, detected_at, id'
+    # Native SQL-view flush dependencies: searches in the same transaction must
+    # see incident writes even before the surrounding HTTP request commits.
+    _depends = {
+        'gt.bis.offer': ['company_id','website_id','warehouse_id','product_id','bucket_id','payment_exception_kind',
+            'payment_obligation','payment_exception','state','sale_order_id','write_date','last_payment_reconciled_at',
+            'payment_activity_id','expiry_blocked'],
+        'gt.bis.stock.bucket': ['company_id','warehouse_id','product_id','shortage_open','operational_status',
+            'last_checked_at','shortage_manager_id','shortage_activity_id'],
+        'gt.bis.event': ['offer_id','bucket_id','event_datetime','event_type'],
+        'gt.bis.notification': ['company_id','website_id','waitlist_id','offer_id','notification_type',
+            'failed_at','write_date','state','review_activity_id'],
+        'gt.bis.waitlist': ['warehouse_id','product_id','bucket_id','policy_id'],
+        'gt.bis.policy': ['shortage_manager_id'],
+        'mail.activity': ['user_id'],
+    }
 
     name = fields.Char(readonly=True)
     category = fields.Selection([(key,label) for key,label in (
@@ -70,10 +85,11 @@ class ExceptionReport(models.Model):
             SELECT n.id * 4 + 2, 'MAIL/' || n.id,
                 CASE WHEN n.notification_type='expiry_reminder' THEN 'reminder_delivery_failure' ELSE 'invitation_delivery_failure' END,
                 '3_normal', n.company_id, n.website_id, w.warehouse_id, w.product_id, w.bucket_id,
-                n.offer_id, n.id, NULL::integer, n.failed_at, n.write_date, p.shortage_manager_id,
+                n.offer_id, n.id, NULL::integer, n.failed_at, n.write_date, COALESCE(na.user_id, p.shortage_manager_id),
                 n.state::varchar, 'Review mail configuration; retry only while the notification remains eligible.'::varchar
             FROM gt_bis_notification n JOIN gt_bis_waitlist w ON w.id=n.waitlist_id
                 JOIN gt_bis_policy p ON p.id=w.policy_id
+                LEFT JOIN mail_activity na ON na.id=n.review_activity_id
             WHERE n.state IN ('failed', 'unknown')
         ''')
 
