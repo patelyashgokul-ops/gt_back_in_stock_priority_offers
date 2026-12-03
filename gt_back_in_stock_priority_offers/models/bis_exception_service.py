@@ -62,7 +62,8 @@ class Offer(models.Model):
                     notification.mail_id.sudo().write({'state':'cancel','body_html':''})
                 notification._service_write({'state':'cancelled'})
                 notification._sync_review_activity()
-            self.bucket_id._event('exception_resolved', 'Verified non-financial invitation review: ' + reason, self)
+            self.bucket_id._event('exception_resolved', 'Verified non-financial invitation review: ' + reason,
+                self,previous='exception',new='expired')
             self.bucket_id._reconcile()
         return True
 
