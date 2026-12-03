@@ -165,8 +165,11 @@ class CompletionHttp(BrowserCleanupMixin, BisCase, HttpCase):
             self.assertTrue(order.carrier_id)
             cookies = {c.name: c.value for c in self.opener.cookies}
             self.browser_size = '390x844' if mobile else '1280x900'
-            self.start_tour('/shop/checkout', 'bis_priority_purchase', cookies=cookies,
-                            login=self.portal.login if authenticated else None)
+            # Hand the existing verified HTTP session to Chromium. HttpCase's
+            # automatic authenticate() otherwise deletes that session before
+            # installing the supplied cookies, destroying the cart and proof.
+            self.session = None
+            self.start_tour('/shop/checkout', 'bis_priority_purchase', cookies=cookies)
         self.assertEqual(order.state, 'sale')
         self.assertEqual(offer.state, 'purchased')
         self.assertTrue(offer.token_consumed_at)
@@ -221,7 +224,8 @@ class CompletionHttp(BrowserCleanupMixin, BisCase, HttpCase):
         self.assertTrue(order)
         self.assertFalse(order._bis_buckets())
         cookies = {c.name: c.value for c in self.opener.cookies}
-        self.start_tour('/shop/checkout', 'bis_ordinary_purchase', cookies=cookies, login=self.portal.login)
+        self.session = None
+        self.start_tour('/shop/checkout', 'bis_ordinary_purchase', cookies=cookies)
         self.assertEqual(order.state, 'sale')
         self.assertFalse(order.gt_bis_offer_id)
         self.assertEqual(order.transaction_ids.state, 'done')
