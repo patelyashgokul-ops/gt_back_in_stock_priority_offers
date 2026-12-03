@@ -6,11 +6,11 @@ from datetime import timedelta
 from odoo import fields
 from odoo.tests import HttpCase, tagged
 
-from .common import BisCase
+from .common import BisCase, BrowserCleanupMixin
 
 
 @tagged('post_install', '-at_install', 'bis_phase04')
-class PriorityCheckoutHttp(BisCase, HttpCase):
+class PriorityCheckoutHttp(BrowserCleanupMixin, BisCase, HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()

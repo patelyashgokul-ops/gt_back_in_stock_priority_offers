@@ -3,11 +3,11 @@ import json
 from unittest.mock import patch
 
 from odoo.tests import HttpCase, tagged
-from .common import BisCase
+from .common import BisCase, BrowserCleanupMixin
 
 
 @tagged('post_install', '-at_install')
-class WebsiteHttp(BisCase, HttpCase):
+class WebsiteHttp(BrowserCleanupMixin, BisCase, HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -251,7 +251,7 @@ class WebsiteHttp(BisCase, HttpCase):
         })();""" % (json.dumps(str(ptav)), selected.id)
         with self.gate():
             self.browser_js(template.website_url, code,
-                ready='Boolean(document.querySelector("select.js_variant_change"))')
+                ready='document.body.getAttribute("is-ready") === "true" && Boolean(document.querySelector("select.js_variant_change"))')
 
     def test_offer_forwarded_http(self):
         with self.gate():

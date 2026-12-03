@@ -3,6 +3,46 @@ from odoo import fields
 from odoo.tests.common import TransactionCase, new_test_user
 from odoo.exceptions import AccessError, ValidationError
 
+
+class BrowserCleanupMixin:
+    """Tolerate already-exited Windows Chrome children during native cleanup.
+
+    Native browser assertions still execute and propagate. No response, browser
+    result or success marker is replaced. Scope is this isolated test process.
+    """
+    def browser_js(self, *args, **kwargs):
+        import psutil
+        from contextlib import ExitStack
+        from unittest.mock import patch
+
+        original_name = psutil.Process.name
+        original_status = psutil.Process.status
+        original_kill = psutil.Process.kill
+
+        def name(process):
+            try:
+                return original_name(process)
+            except psutil.NoSuchProcess:
+                return '<already exited>'
+
+        def status(process):
+            try:
+                return original_status(process)
+            except psutil.NoSuchProcess:
+                return psutil.STATUS_DEAD
+
+        def kill(process):
+            try:
+                return original_kill(process)
+            except psutil.NoSuchProcess:
+                return None
+
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(psutil.Process, 'name', name))
+            stack.enter_context(patch.object(psutil.Process, 'status', status))
+            stack.enter_context(patch.object(psutil.Process, 'kill', kill))
+            return super().browser_js(*args, **kwargs)
+
 class BisCase(TransactionCase):
     @classmethod
     def setUpClass(cls):
