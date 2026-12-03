@@ -7,6 +7,10 @@ from .common import BisCase, BrowserCleanupMixin
 
 @tagged('post_install', '-at_install', 'bis_reporting_ui')
 class DashboardHttp(BrowserCleanupMixin, BisCase, HttpCase):
+    def form_action(self, record):
+        return self.env['ir.actions.act_window'].create(dict(name='Isolated native form verification',
+            res_model=record._name,res_id=record.id,view_mode='form'))
+
     def run_dashboard(self, code):
         action = self.env.ref('gt_back_in_stock_priority_offers.action_dashboard')
         original = ChromeBrowser._wait_code_ok
@@ -88,3 +92,51 @@ class DashboardHttp(BrowserCleanupMixin, BisCase, HttpCase):
         self.operator.company_ids = [(4,self.b.id)]
         action = self.env.ref('gt_back_in_stock_priority_offers.action_dashboard')
         self.start_tour('/odoo/action-%s' % action.id,'bis_dashboard_company_switch',login=self.operator.login,timeout=90)
+
+    def test_T359_exception_navigation(self):
+        self.offer()
+        self.bucket._reconcile()
+        incident = self.env['gt.bis.exception.report'].search([('bucket_id','=',self.bucket.id)])
+        self.assertTrue(incident)
+        action = self.form_action(incident)
+        self.browser_js('/odoo/action-%s' % action.id,"""
+            (async () => {
+                if (!document.querySelector('button[name=action_safe_recheck]')) throw new Error('Authorized safe recheck missing');
+                document.querySelector('button[name=action_review_source]').click();
+                for (let i=0;i<150 && !document.querySelector('button[name=action_recheck_availability]');i++) await new Promise(resolve => setTimeout(resolve,100));
+                if (!document.querySelector('button[name=action_recheck_availability]')) throw new Error('Stock scope navigation failed');
+                console.log('test successful');
+            })();
+        """,ready="Boolean(document.querySelector('button[name=action_review_source]'))",login=self.manager.login,timeout=90)
+        self.assertTrue(self.bucket.shortage_open)
+
+    def test_priority_policy_setup(self):
+        action = self.form_action(self.policy)
+        self.browser_js('/odoo/action-%s' % action.id,"""
+            const quantity = document.querySelector('.o_field_widget[name=offer_quantity]');
+            const automation = document.querySelector('.o_field_widget[name=automation_enabled] input');
+            if (!quantity || !automation) throw new Error('Policy setup controls missing');
+            if (automation.checked) throw new Error('Production allocation enabled by default');
+            console.log('test successful');
+        """,ready="Boolean(document.querySelector('.o_field_widget[name=offer_quantity]'))",login=self.manager.login,timeout=90)
+
+    def test_sales_order_smartbuttons(self):
+        self.manager.group_ids = [(4,self.env.ref('sales_team.group_sale_manager').id)]
+        self.site.domain = 'https://backend-verification.example.test'
+        self.product.write(dict(list_price=0,is_published=True,taxes_id=[(5,0,0)]))
+        self.env['stock.quant']._update_available_quantity(self.product,self.wa.lot_stock_id,1)
+        offer = self.offer(); offer._rotate_token()
+        order = self.env['gt.bis.checkout.service']._accept(offer,self.site,offer.customer_identity_snapshot,
+            offer.token_digest,self.partner,{})
+        order.action_confirm()  # Legitimate native zero-total checkout; no fabricated payment.
+        self.assertEqual(offer.state,'purchased')
+        action = self.form_action(order)
+        self.browser_js('/odoo/action-%s' % action.id,"""
+            (async () => {
+                if (!document.querySelector('button[name=action_bis_waitlist]')) throw new Error('Waitlist smart button missing');
+                document.querySelector('button[name=action_bis_offer]').click();
+                for (let i=0;i<150 && !document.querySelector('.o_field_widget[name=allocated_qty]');i++) await new Promise(resolve => setTimeout(resolve,100));
+                if (!document.querySelector('.o_field_widget[name=allocated_qty]')) throw new Error('Offer smart button navigation failed');
+                console.log('test successful');
+            })();
+        """,ready="Boolean(document.querySelector('button[name=action_bis_offer]'))",login=self.manager.login,timeout=90)
