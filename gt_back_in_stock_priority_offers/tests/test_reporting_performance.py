@@ -79,7 +79,9 @@ class ReportingPerformance(BisCase):
         profile.disable()
         stream = io.StringIO()
         pstats.Stats(profile,stream=stream).sort_stats('cumulative').print_stats(60)
-        (Path(__file__).resolve().parents[1]/'.test/phase_05_dashboard_profile.txt').write_text(stream.getvalue(),encoding='utf-8')
+        output = Path(__file__).resolve().parents[1]/'.test/release'
+        output.mkdir(parents=True, exist_ok=True)
+        (output/'dashboard_profile.txt').write_text(stream.getvalue(),encoding='utf-8')
         filtered=measure('dashboard_filter', lambda:dashboard.get_dashboard({'website_id':self.site.id}))
         self.assertGreaterEqual(next(c['value'] for c in initial['cards'] if c['key']=='waiting'),5000)
         self.assertLessEqual(result['measurements']['dashboard_initial']['queries'],100)
@@ -95,4 +97,4 @@ class ReportingPerformance(BisCase):
         measure('exception_retrieval', lambda:env['gt.bis.exception.report'].search_read([], ['category','severity'],limit=80))
         measure('notification_queue', lambda:env['gt.bis.notification'].search_read([('state','in',['created','queued','failed'])], ['state','next_retry_at'],limit=100))
         self.assertLessEqual(len(buckets[0]._eligible_waiters(limit=100000)), 200)
-        (Path(__file__).resolve().parents[1]/'.test/phase_05_performance.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+        (output/'performance.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
