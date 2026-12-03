@@ -119,6 +119,8 @@ class Challenge(models.Model):
             raise AccessError('Internal service required.')
         if not isinstance(selector, str) or len(selector) > 64 or not isinstance(code, str) or len(code) > 32:
             return self.browse()
+        if not self.env['gt.bis.rate.limit']._take(website, 'verify_global', 'all', 1000):
+            return self.browse()
         if not self.env['gt.bis.rate.limit']._take(website, 'verify', session, 20):
             return self.browse()
         challenge = self.search([('selector', '=', selector), ('website_id', '=', website.id),

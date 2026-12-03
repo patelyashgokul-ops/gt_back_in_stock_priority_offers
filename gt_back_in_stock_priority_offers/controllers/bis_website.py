@@ -109,6 +109,8 @@ class PriorityStock(http.Controller):
             if len(invitation) > 180 or invitation.count('.') != 1:
                 raise ValidationError(_('Offer unavailable.'))
             reference, raw = invitation.split('.')
+            if not env['gt.bis.rate.limit']._take(request.env.website, 'token_global', 'all', 1000):
+                raise AccessError(_('Offer unavailable.'))
             if not env['gt.bis.rate.limit']._take(request.env.website, 'token', self._session(), 10):
                 raise AccessError(_('Offer unavailable.'))
             offer = env['gt.bis.offer'].search([('public_reference', '=', reference),
