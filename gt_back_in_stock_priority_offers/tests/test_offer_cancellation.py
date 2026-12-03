@@ -57,7 +57,14 @@ class ManagerCancellation(BisCase):
         offer,order=self.accept()
         tx=self.payment(order)
         for state in ('draft','pending','authorized'):
-            if state!='draft':self.process(tx,state)
+            if state=='pending':
+                self.process(tx,'pending')
+            elif state=='authorized':
+                # Native demo authorizes a successful payment when manual
+                # capture is enabled; "authorized" is not a simulated input.
+                self.provider.capture_manually=True
+                self.process(tx,'done')
+            self.assertEqual(tx.state,state)
             with self.assertRaises(ValidationError):self.cancel(offer)
             self.assertTrue(offer.allocation_held)
             self.assertTrue(offer.payment_obligation)
