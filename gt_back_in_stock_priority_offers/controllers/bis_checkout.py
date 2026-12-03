@@ -5,6 +5,7 @@ from odoo.tools import email_normalize
 
 from .bis_website import PriorityStock
 from odoo.addons.website_sale.controllers.payment import PaymentPortal
+from odoo.addons.website_sale.controllers.cart import Cart
 
 
 class PriorityCheckout(PriorityStock):
@@ -12,7 +13,7 @@ class PriorityCheckout(PriorityStock):
                 methods=['POST'], csrf=True, sitemap=False)
     def accept(self, **kw):
         try:
-            self._ready()
+            self._ready(existing=True)
             if kw:
                 raise ValidationError(_('Invalid checkout request.'))
             # All business work rolls back if customer/cart creation fails.
@@ -85,4 +86,15 @@ class ProtectedPaymentPortal(PaymentPortal):
         order._bis_buckets()._lock()
         order._bis_check_session()
         return super().shop_payment_transaction(order_id, access_token, amount=amount, **kwargs)
+
+
+class ProtectedCart(Cart):
+    @http.route()
+    def cart(self, id=None, access_token=None, **post):
+        if id:
+            order = request.env['sale.order'].sudo().browse(int(id)).exists()
+            if order.gt_bis_offer_id:
+                order._bis_check_session()
+                order._bis_validate()
+        return super().cart(id=id, access_token=access_token, **post)
 

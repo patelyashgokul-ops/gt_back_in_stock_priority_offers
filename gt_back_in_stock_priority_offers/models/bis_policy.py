@@ -38,7 +38,8 @@ class Policy(models.Model):
             raise ValidationError('Whole quantities required.')
         if {'company_id','website_id','product_tmpl_id'} & vals.keys() and self.env['gt.bis.waitlist'].sudo().search_count([('policy_id','in',self.ids)]):
             raise ValidationError('Policy scope with registration history is immutable.')
-        if self.env['gt.bis.offer'].sudo().search_count([('policy_id','in',self.ids),('allocation_held','=',True)]):
+        stopping_new = bool(vals) and set(vals) <= {'allow_waitlist', 'automation_enabled'} and not any(vals.values())
+        if not stopping_new and self.env['gt.bis.offer'].sudo().search_count([('policy_id','in',self.ids),('allocation_held','=',True)]):
             raise ValidationError('Resolve outstanding allocations before changing policy.')
         return super().write(vals)
 

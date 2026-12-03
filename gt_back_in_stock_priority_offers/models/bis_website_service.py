@@ -113,7 +113,7 @@ class Offer(models.Model):
             raise AccessError('Offer unavailable.')
         self._check_scope()
         product, policy, bucket = self.env['gt.bis.website.service']._scope(
-            website, self.product_id.id, self.allocated_qty, require_out=False, lock=False)
+            website, self.product_id.id, self.allocated_qty, require_out=False, lock=False, existing_offer=True)
         if policy != self.policy_id or bucket != self.bucket_id:
             raise AccessError('Offer scope unavailable.')
         return self
@@ -157,7 +157,7 @@ class Service(models.AbstractModel):
     _description = 'Scoped priority customer service'
 
     @api.model
-    def _scope(self, website, product_id, quantity=1, require_out=True, lock=True):
+    def _scope(self, website, product_id, quantity=1, require_out=True, lock=True, existing_offer=False):
         if not self.env.su:
             raise AccessError('Internal service required.')
         if isinstance(product_id, bool) or not str(product_id).isdigit() or len(str(product_id)) > 12:
@@ -172,9 +172,12 @@ class Service(models.AbstractModel):
                 or not product.sale_ok or product.company_id and product.company_id != website.company_id
                 or not template._is_combination_possible(product.product_template_attribute_value_ids)):
             raise ValidationError('Product unavailable.')
-        policy = self.env['gt.bis.policy'].search([('website_id', '=', website.id),
+        domain = [('website_id', '=', website.id),
             ('company_id', '=', website.company_id.id), ('product_tmpl_id', '=', template.id),
-            ('active', '=', True), ('allow_waitlist', '=', True)], limit=1)
+            ('active', '=', True)]
+        if not existing_offer:
+            domain.append(('allow_waitlist', '=', True))
+        policy = self.env['gt.bis.policy'].search(domain, limit=1)
         if not policy or int(quantity) > policy.offer_quantity:
             raise ValidationError('Priority registration unavailable.')
         policy._validate()

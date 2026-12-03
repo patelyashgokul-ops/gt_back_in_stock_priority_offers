@@ -80,7 +80,7 @@ class Notification(models.Model):
                 return False
             try:
                 product, policy, bucket = self.env['gt.bis.website.service']._scope(o.website_id, o.product_id.id,
-                    o.allocated_qty, require_out=False, lock=False)
+                    o.allocated_qty, require_out=False, lock=False, existing_offer=True)
                 if bucket._availability()['shortage']:
                     return False
             except (ValidationError, AccessError):

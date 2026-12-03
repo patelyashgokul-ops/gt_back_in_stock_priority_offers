@@ -27,10 +27,13 @@ class PriorityStock(http.Controller):
             'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
         return response
 
-    def _ready(self):
+    def _ready(self, existing=False):
         if (request.httprequest.content_length or 0) > 4096:
             raise ValidationError(_('Request too large.'))
-        request.env.website._bis_ready()
+        if existing:
+            request.env['gt.bis.stock.bucket']._assert_production_ready()
+        else:
+            request.env.website._bis_ready()
         if not request.env.website.has_ecommerce_access():
             raise AccessError(_('Store access required.'))
 
@@ -57,7 +60,7 @@ class PriorityStock(http.Controller):
     @http.route('/priority-stock/verify', type='http', auth='public', website=True, methods=['GET', 'POST'], csrf=True, sitemap=False)
     def verify(self, code='', **kw):
         try:
-            self._ready()
+            self._ready(existing=request.session.get('bis_purpose') == 'offer_identity_verification')
             if request.httprequest.method == 'GET':
                 return self._page(mode='verify')
             env = self._env()
@@ -87,7 +90,7 @@ class PriorityStock(http.Controller):
     @http.route('/priority-stock/resend', type='http', auth='public', website=True, methods=['POST'], csrf=True, sitemap=False)
     def resend(self, **kw):
         try:
-            self._ready()
+            self._ready(existing=request.session.get('bis_purpose') == 'offer_identity_verification')
             env = self._env()
             old = env['gt.bis.identity.challenge'].search([('selector', '=', request.session.get('bis_challenge', '')),
                 ('session_digest', '=', env['gt.bis.identity.challenge']._digest(self._session())),
@@ -105,7 +108,7 @@ class PriorityStock(http.Controller):
     @http.route('/priority-stock/offer/exchange', type='http', auth='public', website=True, methods=['POST'], csrf=True, sitemap=False)
     def exchange(self, invitation='', **kw):
         try:
-            self._ready()
+            self._ready(existing=True)
             env = self._env()
             if len(invitation) > 180 or invitation.count('.') != 1:
                 raise ValidationError(_('Offer unavailable.'))
@@ -127,7 +130,7 @@ class PriorityStock(http.Controller):
     @http.route('/priority-stock/offer/identity', type='http', auth='public', website=True, methods=['POST'], csrf=True, sitemap=False)
     def offer_identity(self, **kw):
         try:
-            self._ready()
+            self._ready(existing=True)
             env = self._env()
             pending = request.session.get('bis_offer_pending', {})
             offer = env['gt.bis.offer'].browse(pending.get('id', 0)).exists()
@@ -152,7 +155,7 @@ class PriorityStock(http.Controller):
     @http.route('/priority-stock/offer', type='http', auth='public', website=True, methods=['GET'], sitemap=False)
     def offer(self, **kw):
         try:
-            self._ready()
+            self._ready(existing=True)
             if not request.session.get('bis_offer_authorized'):
                 return self._page(mode='exchange')
             offer, proof = self._authorized_offer(action=False)
@@ -168,7 +171,7 @@ class PriorityStock(http.Controller):
     @http.route('/priority-stock/offer/decline', type='http', auth='public', website=True, methods=['POST'], csrf=True, sitemap=False)
     def decline(self, confirm='', **kw):
         try:
-            self._ready()
+            self._ready(existing=True)
             if confirm != 'yes':
                 raise ValidationError(_('Explicit confirmation required.'))
             offer, proof = self._authorized_offer()
