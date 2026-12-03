@@ -268,6 +268,9 @@ class ReportingCase(BisCase):
     def test_T324_T346_T347_separate_companies(self):
         first, first_order = self.complete('company-a')
         second_currency = self.env.ref('base.USD') if self.a.currency_id != self.env.ref('base.USD') else self.env.ref('base.EUR')
+        # Native isolated company setup supplies receivable/outstanding accounts
+        # required by Community payment posting; no addon accounting entries.
+        self.env['account.chart.template'].try_loading('generic_coa',self.b,install_demo=False)
         self.b.currency_id = second_currency
         self.siteb.domain = 'https://reporting-b.example.test'
         policy = self.make_policy(company_id=self.b.id, website_id=self.siteb.id)
