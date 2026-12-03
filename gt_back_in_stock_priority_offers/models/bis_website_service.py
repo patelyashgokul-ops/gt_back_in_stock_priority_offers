@@ -66,6 +66,14 @@ class Offer(models.Model):
     notification_retry_count = fields.Integer(compute='_compute_notification_info')
     reminder_status = fields.Char(compute='_compute_notification_info')
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not self.env.su:
+            raise AccessError('Internal service required.')
+        vals_list = [dict(vals, name=vals.get('name') or self.env['ir.sequence'].next_by_code('gt.bis.offer') or 'Priority Offer')
+                     for vals in vals_list]
+        return super().create(vals_list)
+
     def _compute_notification_info(self):
         for offer in self:
             invitations = offer.notification_ids.filtered(lambda n: n.notification_type == 'offer_invitation')
@@ -108,7 +116,6 @@ class Offer(models.Model):
         self._authorize_customer(website, identity, digest)
         if not self.bucket_id._release_offer(self, 'declined'):
             raise ValidationError('This offer requires order or payment review.')
-        self.env['gt.bis.website.service']._audit('token_revoked', self.waitlist_id, self)
         self.env['gt.bis.notification']._prepare('offer_declined', offer=self)
         self.bucket_id._allocate_notified()
         return True

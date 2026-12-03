@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError, UserError
+from odoo.fields import Domain
 
 TYPES = ('identity_verification', 'waitlist_confirmation', 'offer_invitation',
          'expiry_reminder', 'offer_expired', 'offer_declined', 'waitlist_cancelled')
@@ -186,6 +187,12 @@ class Mail(models.Model):
     _inherit = 'mail.mail'
     bis_notification_id = fields.Many2one('gt.bis.notification', groups='base.group_system', ondelete='set null')
 
+    def _access_domain(self, operation):
+        domain = super()._access_domain(operation)
+        if not self.env.su and not self.env.user.has_group('base.group_system'):
+            domain &= Domain('bis_notification_id', '=', False)
+        return domain
+
     def _send(self, *args, **kwargs):
         allowed = self.browse()
         for mail in self:
@@ -219,6 +226,19 @@ class Mail(models.Model):
 
 class Allocation(models.Model):
     _inherit = 'gt.bis.stock.bucket'
+
+    def _release_offer(self, offer, target='expired', now=None):
+        had_token = bool(offer.token_digest)
+        released = super()._release_offer(offer, target=target, now=now)
+        if released and had_token:
+            self.env['gt.bis.website.service']._audit('token_revoked', offer.waitlist_id, offer)
+        if released and target == 'expired':
+            try:
+                self._assert_production_ready()
+            except UserError:
+                return released
+            self.env['gt.bis.notification']._prepare('offer_expired', offer=offer)
+        return released
 
     def _allocate(self, *args, **kwargs):
         issued = super()._allocate(*args, **kwargs)

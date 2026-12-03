@@ -1,4 +1,5 @@
 import re
+import json
 from unittest.mock import patch
 
 from odoo.tests import HttpCase, tagged
@@ -106,7 +107,7 @@ class WebsiteHttp(BisCase, HttpCase):
                 if (document.documentElement.scrollWidth > innerWidth) throw new Error('Overflow');
                 if (!document.querySelector('label[for="bis_email"]')) throw new Error('Label missing');
                 console.log('test successful');
-            """, ready='document.querySelector("#bis_email")')
+            """, ready='Boolean(document.querySelector("#bis_email"))')
 
     def test_T185_mobile(self):
         self.browser_size = '390x844'
@@ -115,4 +116,86 @@ class WebsiteHttp(BisCase, HttpCase):
                 if (document.documentElement.scrollWidth > innerWidth) throw new Error('Mobile overflow');
                 if (!document.querySelector('meta[name="viewport"]')) throw new Error('Viewport missing');
                 console.log('test successful');
-            """, ready='document.querySelector("#bis_email")')
+            """, ready='Boolean(document.querySelector("#bis_email"))')
+
+    def authorized_offer(self):
+        o = self.offer()
+        raw = o._rotate_token()
+        token = self.csrf(self.page())
+        self.url_open('/priority-stock/offer/exchange', data={'invitation': o.public_reference + '.' + raw, 'csrf_token': token})
+        self.url_open('/priority-stock/offer/identity', data={'csrf_token': token})
+        n = self.env['gt.bis.notification'].search([('offer_id', '=', False), ('challenge_id.offer_id', '=', o.id)])
+        code = re.search(r'<strong[^>]*>([0-9]{8})</strong>', n.mail_id.body_html).group(1)
+        response = self.url_open('/priority-stock/verify', data={'code': code, 'csrf_token': token})
+        self.assertIn('Allocated Quantity', response.text)
+        self.assertNotIn('Continue to Checkout', response.text)
+        return o
+
+    def test_T187_countdown(self):
+        with self.gate():
+            o = self.authorized_offer()
+            cookies = {'session_id': self.opener.cookies.get('session_id')}
+            self.browser_js('/priority-stock/offer', """
+                const timer = document.querySelector('[data-expires]');
+                if (!timer || timer.textContent.includes('-')) throw new Error('Invalid countdown');
+                const realNow = performance.now.bind(performance);
+                performance.now = () => realNow() + 25 * 3600 * 1000;
+                document.dispatchEvent(new Event('visibilitychange'));
+                if (timer.textContent !== 'Offer Expired') throw new Error('Expiry boundary not rendered');
+                if (document.querySelector('form button:not([disabled])')) throw new Error('Expired action enabled');
+                console.log('test successful');
+            """, ready='Boolean(document.querySelector("[data-expires]"))', cookies=cookies)
+            self.assertEqual(o.state, 'active')
+            self.assertTrue(o.allocation_held)
+
+    def test_T186_variant_selector(self):
+        template = self.variant_template
+        template.write({'is_published': True})
+        template.attribute_line_ids.attribute_id.write({'display_type': 'select'})
+        self.make_policy(product_tmpl_id=template.id)
+        variants = template.product_variant_ids.sorted('id')
+        self.env['stock.quant']._update_available_quantity(variants[0], self.wa.lot_stock_id, 1)
+        selected = variants[1]
+        ptav = selected.product_template_attribute_value_ids.id
+        code = """(async () => {
+            const select = document.querySelector('select.js_variant_change');
+            if (!select) throw new Error('Variant selector missing');
+            select.value = %s;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            const wait = () => new Promise(resolve => setTimeout(resolve, 100));
+            for (let i = 0; i < 100; i++) {
+                const link = document.querySelector('.gt_bis_product:not(.d-none) .gt_bis_join');
+                if (link && link.href.endsWith('product=%s')) {
+                    console.log('test successful');
+                    return;
+                }
+                await wait();
+            }
+            throw new Error('Waitlist did not update to selected variant');
+        })();""" % (json.dumps(str(ptav)), selected.id)
+        with self.gate():
+            self.browser_js(template.website_url, code,
+                ready='Boolean(document.querySelector("select.js_variant_change"))')
+
+    def test_offer_forwarded_http(self):
+        with self.gate():
+            o = self.offer()
+            raw = o._rotate_token()
+            token = self.csrf(self.page())
+            response = self.url_open('/priority-stock/offer/exchange', data={
+                'invitation': o.public_reference + '.' + raw, 'csrf_token': token})
+            self.assertIn('Verification Required', response.text)
+            self.assertNotIn('Allocated Quantity', response.text)
+            response = self.url_open('/priority-stock/offer/decline', data={'confirm': 'yes', 'csrf_token': token})
+            self.assertIn('Offer unavailable', response.text)
+            self.assertTrue(o.allocation_held)
+
+    def test_offer_decline_http(self):
+        with self.gate():
+            o = self.authorized_offer()
+            page = self.url_open('/priority-stock/offer')
+            response = self.url_open('/priority-stock/offer/decline', data={
+                'confirm': 'yes', 'csrf_token': self.csrf(page)})
+            self.assertIn('Your priority offer has been declined', response.text)
+            o.invalidate_recordset()
+            self.assertEqual(o.state, 'declined')
