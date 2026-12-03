@@ -4,6 +4,7 @@ from odoo.http import request
 from odoo.tools import email_normalize
 
 from .bis_website import PriorityStock
+from odoo.addons.website_sale.controllers.payment import PaymentPortal
 
 
 class PriorityCheckout(PriorityStock):
@@ -75,4 +76,13 @@ class PriorityCheckout(PriorityStock):
             # Suppress native abandoned priority cart recovery when returning to an empty cart.
             request.session['sale_order_id'] = False
         return request.redirect('/shop/cart', code=303)
+
+
+class ProtectedPaymentPortal(PaymentPortal):
+    @http.route()
+    def shop_payment_transaction(self, order_id, access_token, amount=None, **kwargs):
+        order = self._document_check_access('sale.order', order_id, access_token)
+        order._bis_buckets()._lock()
+        order._bis_check_session()
+        return super().shop_payment_transaction(order_id, access_token, amount=amount, **kwargs)
 

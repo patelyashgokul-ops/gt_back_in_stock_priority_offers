@@ -96,3 +96,9 @@ class PaymentTransaction(models.Model):
                 offer._reconcile_purchase()
         return result
 
+    def _post_process_with_lock(self):
+        # Native payment.data commits provider state before calling this hook.
+        # Obtain business scopes before native transaction post-processing locks.
+        self.sudo().gt_bis_order_id._bis_buckets()._lock()
+        return super()._post_process_with_lock()
+
