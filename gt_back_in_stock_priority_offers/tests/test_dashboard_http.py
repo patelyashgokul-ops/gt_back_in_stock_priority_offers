@@ -1,5 +1,7 @@
 """Actual Odoo 20 Chromium rendering; browser console errors fail natively."""
 from unittest.mock import patch
+from datetime import timedelta
+from odoo import fields
 from odoo.tests import HttpCase, tagged
 from odoo.tests.common import ChromeBrowser
 from .common import BisCase, BrowserCleanupMixin
@@ -140,3 +142,37 @@ class DashboardHttp(BrowserCleanupMixin, BisCase, HttpCase):
                 console.log('test successful');
             })();
         """,ready="Boolean(document.querySelector('button[name=action_bis_offer]'))",login=self.manager.login,timeout=90)
+
+    def test_verified_delivery_review_dialog(self):
+        self.site.domain='https://review-dialog.example.test'
+        with patch.object(fields.Datetime,'now',return_value=fields.Datetime.now()-timedelta(hours=25)):
+            self.env['stock.quant']._update_available_quantity(self.product,self.wa.lot_stock_id,1)
+            self.registration()
+            offer=self.bucket._allocate(limit=1)
+            notification=self.env['gt.bis.notification'].create(dict(company_id=self.a.id,website_id=self.site.id,
+                waitlist_id=offer.waitlist_id.id,offer_id=offer.id,notification_type='offer_invitation',
+                notification_key='ui-delivery-review',recipient=offer.email,state='queued'))
+            notification._record_result('failed')
+        self.bucket._expire()
+        self.assertEqual(offer.state,'exception')
+        action=self.form_action(offer)
+        self.browser_js('/odoo/action-%s'%action.id,"""
+            (async () => {
+                document.querySelector('button[name=action_review_delivery_exception]').click();
+                for (let i=0;i<150 && !document.querySelector('.modal textarea');i++) await new Promise(resolve => setTimeout(resolve,100));
+                const reason=document.querySelector('.modal textarea');
+                if (!reason) throw new Error('Audited review dialog missing');
+                reason.value='Verified expired delivery problem with no order or payment history.';
+                reason.dispatchEvent(new Event('input',{bubbles:true}));
+                reason.dispatchEvent(new Event('change',{bubbles:true}));
+                document.querySelector('.modal button[name=action_resolve]').click();
+                const resolved=() => !document.querySelector('.modal textarea') &&
+                    document.querySelector('.o_field_widget[name=allocation_held] input')?.checked === false;
+                for (let i=0;i<150 && !resolved();i++) await new Promise(resolve => setTimeout(resolve,100));
+                if (!resolved()) throw new Error('Verified non-financial resolution did not complete');
+                console.log('test successful');
+            })();
+        """,ready="Boolean(document.querySelector('button[name=action_review_delivery_exception]'))",login=self.manager.login,timeout=90)
+        self.env.invalidate_all()
+        self.assertEqual(offer.state,'expired')
+        self.assertFalse(offer.allocation_held)
