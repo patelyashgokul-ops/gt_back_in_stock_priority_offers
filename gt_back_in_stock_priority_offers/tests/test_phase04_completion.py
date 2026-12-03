@@ -152,7 +152,8 @@ class CompletionHttp(BrowserCleanupMixin, BisCase, HttpCase):
             self.assertTrue(order.carrier_id)
             cookies = {c.name: c.value for c in self.opener.cookies}
             self.browser_size = '390x844' if mobile else '1280x900'
-            self.start_tour('/shop/checkout', 'bis_priority_purchase', cookies=cookies)
+            self.start_tour('/shop/checkout', 'bis_priority_purchase', cookies=cookies,
+                            login=self.portal.login if authenticated else None)
         self.assertEqual(order.state, 'sale')
         self.assertEqual(offer.state, 'purchased')
         self.assertTrue(offer.token_consumed_at)

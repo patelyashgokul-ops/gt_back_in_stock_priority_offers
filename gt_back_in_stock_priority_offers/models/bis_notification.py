@@ -235,7 +235,9 @@ class Mail(models.Model):
                 continue
             allowed |= mail
         result = super(Mail, allowed)._send(*args, **kwargs) if allowed else True
-        for mail in allowed:
+        # Native availability templates may auto-delete a successfully sent mail.
+        # Never re-read deleted native rows while applying our outbox callbacks.
+        for mail in allowed.exists():
             n = mail.sudo().bis_notification_id
             if n and mail.state in ('sent', 'exception'):
                 n._record_result('sent' if mail.state == 'sent' else 'failed')

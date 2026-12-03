@@ -45,6 +45,8 @@ class PaymentTransaction(models.Model):
                         or provider.company_id != order.company_id
                         or vals.get('partner_id') != order.partner_invoice_id.id):
                     raise ValidationError('Payment amount, currency, company and billing customer must match the order.')
+                if provider.website_id and provider.website_id != order.website_id:
+                    raise ValidationError('Payment provider website mismatch.')
                 order._bis_prepare_payment()
                 vals.update(gt_bis_order_id=order.id, gt_bis_offer_id=order.gt_bis_offer_id.id,
                             gt_bis_started_at=fields.Datetime.now())

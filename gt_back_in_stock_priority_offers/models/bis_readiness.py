@@ -47,6 +47,10 @@ class Website(models.Model):
                 ('product_id', 'in', policy.product_tmpl_id.product_variant_ids.ids)])
             for scope in bucket:
                 scope._validate_stock_scope()
+            if not bucket:
+                self.env['gt.bis.stock.bucket'].sudo().with_company(site.company_id).new(dict(
+                    company_id=site.company_id.id, warehouse_id=site.warehouse_id.id,
+                    product_id=policy.product_tmpl_id.product_variant_ids[:1].id, active=True))._validate_stock_scope()
         for model, names in {
                 'sale.order': ('_cart_add', '_cart_update_line_quantity', '_is_cart_ready_for_payment', '_bis_prepare_payment'),
                 'payment.transaction': ('_record', '_process', '_post_process_with_lock'),
@@ -74,9 +78,9 @@ class Website(models.Model):
 
     def action_bis_disable(self):
         self._bis_manager()
-        internal(self.sudo()).write({'bis_production_enabled': False})
         self.env['gt.bis.policy'].sudo().search([('website_id', 'in', self.ids)]).write({
             'automation_enabled': False, 'allow_waitlist': False})
+        internal(self.sudo()).write({'bis_production_enabled': False})
         return True
 
     def write(self, vals):
@@ -102,5 +106,19 @@ class Bucket(models.Model):
         if not site.bis_production_enabled:
             raise UserError('Priority production activation has not been explicitly authorized.')
         site._bis_operational_check()
+
+    @api.model
+    def _cron_process(self, operation):
+        identity = self.env.ref('gt_back_in_stock_priority_offers.user_bis_scheduler')
+        if self.env.uid != identity.id:
+            raise AccessError('Restricted scheduler identity required.')
+        sites = self.env['website'].sudo().search([
+            ('company_id', 'in', self.env.companies.ids), ('bis_production_enabled', '=', True)])
+        if not sites and operation == 'allocation':
+            raise UserError('No website has authorized priority production activation.')
+        for site in sites:
+            site._bis_operational_check()
+        # Expiry/reconciliation continue for existing obligations when intake stops.
+        return self.sudo()._process_batch(operation)
 
 

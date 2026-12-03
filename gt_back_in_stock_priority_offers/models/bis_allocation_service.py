@@ -166,6 +166,12 @@ class AllocationBucket(models.Model):
             ('website_id.warehouse_id', '=', self.warehouse_id.id),
             ('allow_waitlist', '=', True),
         ])
+        # Once a scope has hosted an explicitly activated website, all public
+        # production issuance must respect per-policy allocation switches. Apply
+        # this before the FIFO limit so inactive policies cannot starve others.
+        if self.env['gt.bis.waitlist'].search_count([
+                ('bucket_id', '=', self.id), ('website_id.bis_existing_enabled', '=', True)]):
+            policies = policies.filtered(lambda p: p.automation_enabled and p.website_id.bis_production_enabled)
         valid = self.env['gt.bis.policy']
         for policy in policies:
             try:
