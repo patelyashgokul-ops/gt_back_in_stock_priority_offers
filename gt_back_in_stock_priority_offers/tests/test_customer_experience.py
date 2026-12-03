@@ -446,3 +446,49 @@ class CustomerExperience(BisCase, MockSmtplibCase):
         self.invalid(lambda: self.bucket._issue_customer_offers(), UserError)
         o = self.offer()
         self.assertFalse(o.sale_order_id)
+
+    def test_shared_website_registration_identity(self):
+        original = self.registered()
+        stamp = original.registered_at
+        self.make_policy(website_id=self.site2.id)
+        c, selector = self.env['gt.bis.identity.challenge']._issue(self.site2, self.product,
+            'customer@example.com', 'waitlist_registration', 'second-site-session', consent=True)
+        n = self.env['gt.bis.notification'].search([('challenge_id', '=', c.id)])
+        code = re.search(r'<strong[^>]*>([0-9]{8})</strong>', n.mail_id.body_html).group(1)
+        self.env['gt.bis.identity.challenge']._verify(selector, code, self.site2, 'waitlist_registration', 'second-site-session')
+        self.assertEqual(self.env['gt.bis.website.service']._register_verified(c, self.site2), original)
+        self.assertEqual(original.registered_at, stamp)
+
+    def test_failure_window_preserves_hold(self):
+        o, n = self.notification_offer()
+        n._record_result('failed')
+        deadline = o.expires_at
+        with patch.object(fields.Datetime, 'now', return_value=deadline):
+            self.assertFalse(o.bucket_id._release_offer(o))
+        self.assertEqual(o.state, 'exception')
+        self.assertTrue(o.allocation_held)
+        self.assertEqual(o.expires_at, deadline)
+
+    def test_pending_review_read_only(self):
+        o = self.offer()
+        o._rotate_token()
+        digest = o.token_digest
+        o._transition('claimed')
+        o._transition('payment_pending')
+        with patch.object(fields.Datetime, 'now', return_value=o.expires_at):
+            self.assertEqual(o._authorize_customer(self.site, o.customer_identity_snapshot, digest, action=False), o)
+            self.invalid(lambda: o._acceptance_contract(self.site, o.customer_identity_snapshot, digest), AccessError)
+
+    def test_sensitive_mail_acl(self):
+        o, n = self.notification_offer()
+        self.invalid(lambda: n.mail_id.with_user(self.operator).read(['body_html']), AccessError)
+
+    def test_session_binding(self):
+        c, selector, code = self.challenge()
+        self.assertFalse(self.verify(selector, code, session='another-session'))
+
+    def test_cleanup_bounded(self):
+        c, selector, code = self.challenge()
+        with patch.object(fields.Datetime, 'now', return_value=c.expires_at + timedelta(days=2)):
+            self.env['gt.bis.identity.challenge']._cleanup(limit=1)
+        self.assertFalse(c.exists())

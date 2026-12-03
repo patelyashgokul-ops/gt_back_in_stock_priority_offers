@@ -228,6 +228,16 @@ class Allocation(models.Model):
     _inherit = 'gt.bis.stock.bucket'
 
     def _release_offer(self, offer, target='expired', now=None):
+        self._lock()
+        offer.invalidate_recordset()
+        invitation = offer.notification_ids.filtered(lambda n: n.notification_type == 'offer_invitation')[:1]
+        if (target == 'expired' and offer.state == 'active' and invitation and not invitation.sent_at
+                and (now or fields.Datetime.now()) >= offer.expires_at):
+            offer._engine_write({'state': 'exception', 'failure_reason':
+                'Invitation transmission not confirmed before deadline; authorized operational review required.'})
+            self._event('allocation_exception_detected',
+                'Invitation window exhausted without confirmed Odoo transmission. Hold retained; deadline unchanged.', offer)
+            return False
         had_token = bool(offer.token_digest)
         released = super()._release_offer(offer, target=target, now=now)
         if released and had_token:
