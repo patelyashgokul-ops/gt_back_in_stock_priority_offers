@@ -42,4 +42,5 @@
           'views/sale_order_views.xml',
           'views/bis_checkout_templates.xml',
           'views/bis_readiness_views.xml'],
- 'assets': {'web.assets_frontend': ['gt_back_in_stock_priority_offers/static/src/js/bis_waitlist.js']}}
+ 'assets': {'web.assets_frontend': ['gt_back_in_stock_priority_offers/static/src/js/bis_waitlist.js'],
+            'web.assets_tests': ['gt_back_in_stock_priority_offers/static/tests/tours/bis_checkout.js']}}
