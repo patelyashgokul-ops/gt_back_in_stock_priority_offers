@@ -7,3 +7,4 @@ from . import bis_checkout_service, bis_checkout_hold, sale_order, sale_order_li
 from . import bis_purchase, payment_transaction, bis_stock_protection
 from . import bis_readiness
 from . import bis_gateway
+from . import bis_reporting, bis_exception_report, bis_dashboard_service
