@@ -38,13 +38,12 @@ class SalesReport(models.Model):
         ])
         return super()._search(domain, *args, **kwargs)
 
-    def _check_access(self, operation):
-        self._guard()
-        result = super()._check_access(operation)
-        if not result and self:
-            self.sale_order_id.check_access('read')
-            self.line_id.check_access('read')
-        return result
+    @api.model
+    def _access_domain(self, operation):
+        if not self.env['gt.bis.dashboard']._financial_access():
+            return Domain.FALSE
+        return super()._access_domain(operation) & Domain([
+            ('sale_order_id', 'access', 'read'), ('line_id', 'access', 'read')])
 
     @api.private
     def init(self):

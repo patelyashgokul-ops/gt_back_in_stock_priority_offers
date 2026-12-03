@@ -1,0 +1,29 @@
+<odoo>
+  <record id="action_dashboard" model="ir.actions.client"><field name="name">Back-in-Stock Priority Offers</field><field name="tag">gt_bis_dashboard</field></record>
+  <record id="action_waiting" model="ir.actions.act_window"><field name="name">Waiting Customers</field><field name="res_model">gt.bis.waitlist</field><field name="view_mode">list,graph,pivot,form</field><field name="domain">[('eligible_for_allocation','=',True)]</field></record>
+  <record id="action_active_offers" model="ir.actions.act_window"><field name="name">Active Offers</field><field name="res_model">gt.bis.offer</field><field name="view_mode">list,form</field><field name="domain">[('state','in',['active','claimed']),('time_expired','=',False),('allocation_held','=',True),('payment_obligation','=',False),('payment_exception','=',False),('expiry_blocked','=',False),('order_status_uncertain','=',False),('bucket_id.shortage_open','=',False)]</field></record>
+  <record id="action_pending_offers" model="ir.actions.act_window"><field name="name">Payment Pending</field><field name="res_model">gt.bis.offer</field><field name="view_mode">list,form</field><field name="domain">['|',('payment_obligation','=',True),('payment_exception','!=',False)]</field></record>
+  <record id="action_completed_offers" model="ir.actions.act_window"><field name="name">Completed Purchases</field><field name="res_model">gt.bis.offer</field><field name="view_mode">list,graph,pivot,form</field><field name="domain">[('state','=','purchased'),('purchased_at','!=',False)]</field></record>
+  <record id="action_expired_offers" model="ir.actions.act_window"><field name="name">Expired and Declined</field><field name="res_model">gt.bis.offer</field><field name="view_mode">list,graph,pivot,form</field><field name="domain">[('state','in',['expired','declined'])]</field></record>
+  <menuitem id="menu_dashboard" name="Dashboard" parent="menu_root" action="action_dashboard" sequence="1"/>
+  <record id="menu_waitlist" model="ir.ui.menu"><field name="action" eval="False"/></record>
+  <menuitem id="menu_all_registrations" name="All Registrations" parent="menu_waitlist" action="action_waitlist" sequence="1"/>
+  <menuitem id="menu_waiting" name="Waiting Customers" parent="menu_waitlist" action="action_waiting" sequence="2"/>
+  <record id="menu_offer" model="ir.ui.menu"><field name="action" eval="False"/></record>
+  <menuitem id="menu_all_offers" name="All Offers" parent="menu_offer" action="action_offer" sequence="1"/>
+  <menuitem id="menu_active_offers" name="Active Offers" parent="menu_offer" action="action_active_offers" sequence="2"/>
+  <menuitem id="menu_pending_offers" name="Payment Pending" parent="menu_offer" action="action_pending_offers" sequence="3"/>
+  <menuitem id="menu_completed_offers" name="Completed Purchases" parent="menu_offer" action="action_completed_offers" sequence="4"/>
+  <menuitem id="menu_expired_offers" name="Expired and Declined" parent="menu_offer" action="action_expired_offers" sequence="5"/>
+  <menuitem id="menu_operations" name="Operations" parent="menu_root" sequence="30"/>
+  <menuitem id="menu_exceptions" name="Operational Exceptions" parent="menu_operations" action="action_exceptions" sequence="1"/>
+  <record id="menu_bucket" model="ir.ui.menu"><field name="parent_id" ref="menu_operations"/><field name="sequence">5</field></record>
+  <record id="menu_notification" model="ir.ui.menu"><field name="parent_id" ref="menu_operations"/><field name="name">Notification Queue</field><field name="sequence">2</field></record>
+  <record id="menu_preview" model="ir.ui.menu"><field name="parent_id" ref="menu_operations"/><field name="sequence">3</field></record>
+  <menuitem id="menu_reporting" name="Reporting" parent="menu_root" sequence="40"/>
+  <menuitem id="menu_demand_report" name="Product Demand" parent="menu_reporting" action="action_demand_report" sequence="1"/>
+  <menuitem id="menu_offer_report" name="Offer Performance" parent="menu_reporting" action="action_offer_report" sequence="2"/>
+  <menuitem id="menu_website_report" name="Website Performance" parent="menu_reporting" action="action_website_report" sequence="3"/>
+  <menuitem id="menu_sales_report" name="Offer-Linked Sales" parent="menu_reporting" action="action_sales_report" groups="group_financial_reporting" sequence="4"/>
+  <record id="menu_event" model="ir.ui.menu"><field name="sequence">50</field></record>
+</odoo>
