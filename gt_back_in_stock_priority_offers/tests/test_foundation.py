@@ -1,4 +1,5 @@
 from datetime import timedelta
+from psycopg2.errors import UniqueViolation
 from odoo import fields
 from odoo.tests import tagged
 from odoo.exceptions import AccessError, ValidationError
@@ -12,7 +13,7 @@ class TestFoundation(BisCase):
     def test_T03_quantity(self): self.invalid(lambda:self.policy.write({'offer_quantity':0}))
     def test_T04_reminder(self): self.invalid(lambda:self.policy.write({'reminder_enabled':True,'reminder_before_expiry_hours':25}))
     def test_T05_service(self): self.invalid(lambda:self.policy.write({'product_tmpl_id':self.service.product_tmpl_id.id}))
-    def test_T06_conflict(self): self.invalid(lambda:self.make_policy())
+    def test_T06_conflict(self): self.invalid(lambda:self.make_policy(),UniqueViolation)
     def test_T07_company(self): self.invalid(lambda:self.policy.write({'website_id':self.siteb.id}))
     def test_T08_unsafe(self):
         self.offer(); self.invalid(lambda:self.policy.write({'offer_quantity':2}))
@@ -24,7 +25,7 @@ class TestFoundation(BisCase):
         self.invalid(lambda:self.registration(product_id=other.id))
     def test_T12_normalize(self): self.assertEqual(self.registration(email='Verified@EXAMPLE.COM').email_normalized,'verified@example.com')
     def test_T13_duplicate(self):
-        self.registration(); self.invalid(lambda:self.registration())
+        self.registration(); self.invalid(lambda:self.registration(),UniqueViolation)
     def test_T14_fifo_immutable(self):
         r=self.registration(); self.invalid(lambda:r.with_user(self.manager).write({'registered_at':fields.Datetime.now()}),AccessError)
     def test_T15_order(self):
@@ -35,7 +36,7 @@ class TestFoundation(BisCase):
     def test_T17_rejoin(self):
         old=self.registration(state='expired',registered_at=fields.Datetime.now()-timedelta(days=1)); new=self.registration(); self.assertGreater(new.registered_at,old.registered_at)
     def test_T18_scope(self): self.invalid(lambda:self.registration(warehouse_id=self.wb.id))
-    def test_T19_bucket_unique(self): self.invalid(lambda:self.env['gt.bis.stock.bucket'].sudo().create({'company_id':self.a.id,'warehouse_id':self.wa.id,'product_id':self.product.id}))
+    def test_T19_bucket_unique(self): self.invalid(lambda:self.env['gt.bis.stock.bucket'].sudo().create({'company_id':self.a.id,'warehouse_id':self.wa.id,'product_id':self.product.id}),UniqueViolation)
     def test_T20_shared(self):
         p=self.make_policy(website_id=self.site2.id)
         r=self.registration(website_id=self.site2.id,policy_id=p.id)
@@ -48,7 +49,7 @@ class TestFoundation(BisCase):
     def test_T25_offer_scope(self): self.invalid(lambda:self.offer(website_id=self.site2.id))
     def test_T26_expiry(self): self.invalid(lambda:self.offer(expires_at=fields.Datetime.now()-timedelta(hours=1)))
     def test_T27_unresolved(self):
-        r=self.registration(); self.offer(r); self.invalid(lambda:self.offer(r))
+        r=self.registration(); self.offer(r); self.invalid(lambda:self.offer(r),UniqueViolation)
     def test_T28_transition(self):
         o=self.offer(); self.invalid(lambda:o._transition('active'))
         o._transition('expired'); self.invalid(lambda:o._transition('claimed'))
