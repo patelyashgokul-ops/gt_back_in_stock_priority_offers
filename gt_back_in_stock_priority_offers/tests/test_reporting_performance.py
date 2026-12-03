@@ -75,12 +75,18 @@ class ReportingPerformance(BisCase):
         env.invalidate_all()
         profile = cProfile.Profile()
         profile.enable()
-        measure('dashboard_initial', lambda:dashboard.get_dashboard({}))
+        initial=measure('dashboard_initial', lambda:dashboard.get_dashboard({}))
         profile.disable()
         stream = io.StringIO()
         pstats.Stats(profile,stream=stream).sort_stats('cumulative').print_stats(60)
         (Path(__file__).resolve().parents[1]/'.test/phase_05_dashboard_profile.txt').write_text(stream.getvalue(),encoding='utf-8')
-        measure('dashboard_filter', lambda:dashboard.get_dashboard({'website_id':self.site.id}))
+        filtered=measure('dashboard_filter', lambda:dashboard.get_dashboard({'website_id':self.site.id}))
+        self.assertGreaterEqual(next(c['value'] for c in initial['cards'] if c['key']=='waiting'),5000)
+        self.assertLessEqual(result['measurements']['dashboard_initial']['queries'],100)
+        self.assertLessEqual(result['measurements']['dashboard_filter']['queries'],100)
+        for data in (initial,filtered):
+            for key,bound in (('demand',10),('upcoming',10),('events',15),('exceptions',10)):
+                self.assertLessEqual(len(data[key]),bound)
         measure('product_demand', lambda:env['gt.bis.waitlist']._read_group([('eligible_for_allocation','=',True)], ['product_id'], ['requested_qty:sum','__count'], order='requested_qty:sum desc',limit=100))
         measure('live_stock_scope_demand', lambda:env['gt.bis.stock.bucket'].with_user(self.operator).search(
             [('id','in',buckets.ids)],limit=20).read(['waiting_registrations','requested_demand','live_allocatable_qty','live_shortage_qty']))
