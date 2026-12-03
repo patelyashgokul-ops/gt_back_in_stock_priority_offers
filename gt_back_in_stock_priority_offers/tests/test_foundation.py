@@ -120,3 +120,11 @@ class TestFoundation(BisCase):
         self.invalid(lambda:self.policy.write({'offer_quantity':1.5}))
         self.invalid(lambda:self.registration(requested_qty=0.5))
         self.invalid(lambda:self.offer(allocated_qty=0.5))
+
+    def test_import_denied(self):
+        result=self.env['gt.bis.waitlist'].with_user(self.manager).load(['name','email'],[['Crafted import','import@example.com']])
+        self.assertFalse(result['ids'])
+        self.assertTrue(result['messages'])
+
+    def test_manager_company_create_denied(self):
+        self.invalid(lambda:self.env['gt.bis.policy'].with_user(self.manager).with_context(allowed_company_ids=[self.a.id]).create({'name':'Forbidden B','company_id':self.b.id,'website_id':self.siteb.id,'product_tmpl_id':self.product.product_tmpl_id.id}),AccessError)
