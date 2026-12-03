@@ -63,10 +63,14 @@ class ExceptionReport(models.Model):
                 NULL::integer AS notification_id, o.sale_order_id,
                 COALESCE((SELECT min(e.event_datetime) FROM gt_bis_event e WHERE e.offer_id = o.id
                     AND e.event_type IN ('payment_exception', 'allocation_exception_detected')), o.write_date) AS detected_at,
-                o.last_payment_reconciled_at AS last_checked_at, a.user_id AS responsible_id,
+                COALESCE(o.last_payment_reconciled_at, o.write_date) AS last_checked_at,
+                COALESCE(a.user_id, p.shortage_manager_id,
+                    (SELECT na.user_id FROM gt_bis_notification nof JOIN mail_activity na ON na.id=nof.review_activity_id
+                        WHERE nof.offer_id=o.id ORDER BY nof.id DESC LIMIT 1)) AS responsible_id,
                 o.state::varchar AS business_status,
-                'Review native order/payment facts and run safe reconciliation. Never release an unresolved financial hold.'::varchar AS next_action
+                'Review source obligations. Use safe reconciliation for financial cases, or audited review for expired unsent invitations with no order/payment history.'::varchar AS next_action
             FROM gt_bis_offer o LEFT JOIN mail_activity a ON a.id = o.payment_activity_id
+                JOIN gt_bis_policy p ON p.id=o.policy_id
             WHERE o.payment_exception IS NOT NULL OR o.state = 'exception' OR o.expiry_blocked
             UNION ALL
             SELECT b.id * 4 + 1, 'STOCK/' || b.id,

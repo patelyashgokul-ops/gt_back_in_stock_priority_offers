@@ -1,6 +1,7 @@
 """Activities follow existing incident facts; they never authorize stock release."""
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
+from .bis_notification import UNCONFIRMED_INVITATION_EXPIRY
 
 
 class Notification(models.Model):
@@ -17,7 +18,8 @@ class Notification(models.Model):
             if not bucket:
                 continue
             bucket._lock()
-            incident = notification.state in ('failed', 'unknown') and notification.retry_count >= 2
+            incident = ((notification.state in ('failed', 'unknown') and notification.retry_count >= 2)
+                or notification.offer_id and notification.offer_id._delivery_review_candidate())
             if incident and not notification.review_activity_id:
                 user = notification.waitlist_id.policy_id.shortage_manager_id
                 if not user:
@@ -28,7 +30,7 @@ class Notification(models.Model):
                     activity = self.env['mail.activity'].create(dict(
                         res_model_id=self.env['ir.model']._get_id('gt.bis.stock.bucket'), res_id=bucket.id,
                         activity_type_id=self.env.ref('mail.mail_activity_data_todo').id, user_id=user.id,
-                        summary='Repeated priority invitation delivery failure',
+                        summary='Priority invitation delivery requires review',
                         note='Review mail sender and delivery status. Retry only while the existing invitation remains eligible.'))
                     notification._service_write({'review_activity_id':activity.id})
             elif not incident and notification.state in ('sent', 'cancelled') and notification.review_activity_id:
@@ -44,6 +46,8 @@ class Notification(models.Model):
     @api.model
     def _process(self, limit=100):
         result = super()._process(limit=limit)
-        self.search([('company_id', 'in', self.env.companies.ids), ('state', 'in', ['failed', 'unknown']),
-            ('retry_count', '>=', 2), ('review_activity_id', '=', False)], limit=min(max(limit,1),200))._sync_review_activity()
+        self.search([('company_id', 'in', self.env.companies.ids), ('review_activity_id', '=', False),
+            '|', '&', ('state', 'in', ['failed','unknown']), ('retry_count','>=',2),
+            '&', ('offer_id.state','=','exception'), ('offer_id.failure_reason','=',UNCONFIRMED_INVITATION_EXPIRY)],
+            limit=min(max(limit,1),200))._sync_review_activity()
         return result

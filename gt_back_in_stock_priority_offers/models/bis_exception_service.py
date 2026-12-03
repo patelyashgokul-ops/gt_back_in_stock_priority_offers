@@ -15,10 +15,10 @@ class Offer(models.Model):
         return (self.state == 'exception' and self.failure_reason == UNCONFIRMED_INVITATION_EXPIRY
             and self.allocation_held and self.expires_at <= fields.Datetime.now()
             and not self.sale_order_id and not self.sale_order_line_id and not self.payment_obligation
-            and not self.payment_exception and not self.order_status_uncertain)
+            and not self.payment_exception and not self.order_status_uncertain and not self.expiry_blocked)
 
     @api.depends('state','failure_reason','allocation_held','expires_at','sale_order_id','sale_order_line_id',
-        'payment_obligation','payment_exception','order_status_uncertain')
+        'payment_obligation','payment_exception','order_status_uncertain','expiry_blocked')
     def _compute_delivery_review_eligible(self):
         for offer in self:
             offer.delivery_review_eligible = offer._delivery_review_candidate()
@@ -66,3 +66,13 @@ class Offer(models.Model):
             self.bucket_id._event('exception_resolved', 'Verified non-financial invitation review: ' + reason, self)
             self.bucket_id._reconcile()
         return True
+
+
+class Bucket(models.Model):
+    _inherit = 'gt.bis.stock.bucket'
+
+    def _release_offer(self, offer, target='expired', now=None):
+        result = super()._release_offer(offer,target=target,now=now)
+        if offer._delivery_review_candidate():
+            offer.notification_ids.filtered(lambda n:n.notification_type=='offer_invitation')._sync_review_activity()
+        return result
