@@ -25,6 +25,8 @@ class RateLimit(models.Model):
         if not self.env.su:
             raise AccessError('Internal service required.')
         now = fields.Datetime.now()
+        configured = self.env['ir.config_parameter'].sudo().get_int('gt_bis.rate_' + category, limit)
+        limit = min(max(configured, 1), limit)
         window = int(now.timestamp()) // seconds
         key = self.env['gt.bis.identity.challenge']._digest(
             '%s:%s:%s' % (website.id, category, identity))
@@ -69,7 +71,7 @@ class Challenge(models.Model):
     def _digest(self, value):
         if not self.env.su:
             raise AccessError('Internal service required.')
-        key = self.env['ir.config_parameter'].sudo().get_param('database.secret')
+        key = self.env['ir.config_parameter'].sudo().get_str('database.secret')
         if not key:
             raise ValidationError('Database secret must be configured.')
         return hmac.new(key.encode(), value.encode(), hashlib.sha256).hexdigest()

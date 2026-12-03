@@ -28,7 +28,11 @@ class PriorityStock(http.Controller):
         return response
 
     def _ready(self):
+        if (request.httprequest.content_length or 0) > 4096:
+            raise ValidationError(_('Request too large.'))
         request.website._bis_ready()
+        if not request.website.has_ecommerce_access():
+            raise AccessError(_('Store access required.'))
 
     @http.route('/priority-stock/join', type='http', auth='public', website=True, methods=['GET', 'POST'], csrf=True, sitemap=False)
     def join(self, product=None, email='', quantity='1', consent=None, **kw):
