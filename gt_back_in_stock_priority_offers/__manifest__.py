@@ -16,7 +16,7 @@
  'currency': 'USD',
  'website': 'mailto:patelyash.gokul@gmail.com?subject=Schedule%20Demo%20-%20Back-in-Stock%20Priority%20Offers',
  'description': 'FIFO allocation, verified customer waitlists and transactional offers. '
-                'Production customer workflows remain gated pending checkout protection. '
+                'Protected native checkout with explicit operational activation; disabled by default. '
                 'Schedule Demo: '
                 'patelyash.gokul@gmail.com',
  'data': ['security/bis_security.xml',
