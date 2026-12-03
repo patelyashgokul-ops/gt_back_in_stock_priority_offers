@@ -5,11 +5,12 @@ from unittest.mock import patch
 from odoo import fields
 from odoo.exceptions import AccessError, ValidationError, UserError
 from odoo.tests import tagged
+from odoo.addons.base.tests.common import MockSmtplibCase
 from .common import BisCase
 
 
 @tagged('post_install', '-at_install')
-class CustomerExperience(BisCase):
+class CustomerExperience(BisCase, MockSmtplibCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -339,10 +340,32 @@ class CustomerExperience(BisCase):
 
     def test_T167_failure(self):
         o, n = self.notification_offer()
-        n.mail_id.write({'state': 'exception'})
-        self.env['gt.bis.notification']._process()
+        from odoo.addons.base.models.ir_mail_server import MailDeliveryException
+        with self.mock_smtplib_connection(), patch.object(type(self.bucket), '_assert_production_ready', return_value=None), \
+                patch.object(type(self.env['ir.mail_server']), 'send_email', side_effect=MailDeliveryException('Synthetic SMTP failure')):
+            n.mail_id.send()
         self.assertEqual(n.state, 'failed')
+        self.assertEqual(n.mail_id.state, 'exception')
         self.assertFalse(n.sent_at)
+
+    def test_mail_sent_is_transmission_only(self):
+        o, n = self.notification_offer()
+        with self.mock_smtplib_connection(), patch.object(type(self.bucket), '_assert_production_ready', return_value=None):
+            n.mail_id.send()
+        self.assertEqual(n.state, 'sent')
+        self.assertTrue(n.sent_at)
+        self.assertFalse(n.mail_id.body_html)
+        self.assertEqual(len(self.emails), 1)
+
+    def test_T173_purchased_reminder(self):
+        self.policy.write({'reminder_enabled': True})
+        order = self.env['sale.order'].create(dict(partner_id=self.partner.id, company_id=self.a.id,
+            website_id=self.site.id, warehouse_id=self.wa.id, order_line=[(0, 0, dict(
+                product_id=self.product.id, product_uom_qty=1, price_unit=10))]))
+        order.action_confirm()
+        o = self.offer(state='purchased', allocation_held=False, sale_order_id=order.id, sale_order_line_id=order.order_line.id)
+        self.env['gt.bis.notification']._process()
+        self.assertFalse(self.env['gt.bis.notification'].search([('offer_id', '=', o.id), ('notification_type', '=', 'expiry_reminder')]))
 
     def test_T168_retry(self):
         o, n = self.notification_offer()

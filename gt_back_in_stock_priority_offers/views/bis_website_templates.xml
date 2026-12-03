@@ -21,7 +21,7 @@
       </head>
       <body class="gt_bis"><main class="gt_bis_card">
         <a href="/shop">Back to store</a>
-        <p class="gt_bis_store" t-out="request.website.name"/>
+        <p class="gt_bis_store" t-out="request.env.website.name"/>
         <p t-if="message" role="status" tabindex="-1" class="gt_bis_message" t-out="message"/>
         <t t-if="mode == 'join'">
           <h1>Join Priority Waitlist</h1>

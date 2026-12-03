@@ -21,7 +21,7 @@ class CustomerConcurrency(unittest.TestCase):
             company = env.company
             warehouse = env['stock.warehouse'].search([('company_id', '=', company.id)], limit=1)
             website = env['website'].create(dict(name='Phase3 race ' + uuid.uuid4().hex,
-                company_id=company.id, warehouse_id=warehouse.id, domain='https://race.example.test'))
+                company_id=company.id, warehouse_id=warehouse.id, domain='https://' + uuid.uuid4().hex + '.example.test'))
             product = env['product.product'].create(dict(name='Phase3 concurrent product', type='consu',
                 is_storable=True, is_published=True, allow_out_of_stock_order=False, uom_id=env.ref('uom.product_uom_unit').id))
             policy = env['gt.bis.policy'].create(dict(name='Phase3 race', company_id=company.id,
