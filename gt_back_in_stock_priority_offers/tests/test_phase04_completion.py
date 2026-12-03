@@ -1,6 +1,7 @@
 """Mandatory remaining Phase 4 cases: native browser, gateway and inventory."""
 import json
 import secrets
+from datetime import timedelta
 from unittest.mock import patch
 
 from odoo import fields, models
@@ -132,6 +133,8 @@ class CompletionHttp(BrowserCleanupMixin, BisCase, HttpCase):
     csrf = PriorityCheckoutHttp.csrf
     proof = PriorityCheckoutHttp.proof
     stock = PriorityCheckoutHttp.stock
+    begin_purchase = PriorityCheckoutHttp.begin_purchase
+    process_payment = PriorityCheckoutHttp.process_payment
 
     def url_open(self, *args, **kwargs):
         kwargs.setdefault('timeout', 30)
@@ -195,6 +198,36 @@ class CompletionHttp(BrowserCleanupMixin, BisCase, HttpCase):
 
     def test_guest_native_address_creation(self):
         self.full_purchase(address=False)
+
+    def status_in_browser(self, message):
+        cookies = {c.name: c.value for c in self.opener.cookies}
+        self.session = None
+        self.browser_js('/priority-stock/purchase',
+            "if (!document.body.innerText.includes(" + json.dumps(message) + ")) {"
+            "throw new Error('Incorrect customer status'); } console.log('test successful');",
+            ready="document.readyState === 'complete'", cookies=cookies)
+
+    def test_T276_expired_browser(self):
+        with self.gate():
+            offer = self.begin_purchase()
+            with patch.object(fields.Datetime, 'now', return_value=offer.expires_at + timedelta(seconds=1)):
+                offer.bucket_id._release_offer(offer)
+                self.status_in_browser('This purchase offer has expired')
+
+    def test_T277_pending_browser(self):
+        with self.gate():
+            offer = self.begin_purchase()
+            self.process_payment(offer, 'pending')
+            self.status_in_browser('Your payment is being processed')
+        self.assertTrue(offer.allocation_held)
+
+    def test_T279_shortage_browser(self):
+        with self.gate():
+            offer = self.begin_purchase()
+            self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, -2)
+            offer.bucket_id._reconcile()
+            self.status_in_browser('We are reviewing product availability')
+        self.assertTrue(offer.allocation_held)
 
     def test_T208_buy_now_protection(self):
         self.stock(); self.offer(allocated_qty=1)
