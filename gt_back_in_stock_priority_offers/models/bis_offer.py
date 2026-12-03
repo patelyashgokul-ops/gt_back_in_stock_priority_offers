@@ -62,6 +62,10 @@ class Offer(models.Model):
         if not self.env.su:
             raise AccessError('Offer issuance is disabled in Phase 1.')
         vals_list = [dict(v, customer_identity_snapshot=self.env['gt.bis.waitlist'].browse(v['waitlist_id']).customer_identity_key) for v in vals_list]
+        for vals in vals_list:
+            policy = self.env['gt.bis.policy'].browse(vals.get('policy_id'))
+            if vals.get('allocated_qty', 0) > policy.offer_quantity:
+                raise ValidationError('Issuance exceeds the current policy limit.')
         return super().create(vals_list)
 
     def _compute_time_expired(self):
@@ -96,7 +100,7 @@ class Offer(models.Model):
                 if r[f] != w[f]: raise ValidationError('Offer must match registration scope and customer.')
             if not w.verified_at or not w.customer_identity_key or not w.policy_id.active:
                 raise ValidationError('Verified customer identity required.')
-            if r.allocated_qty <= 0 or r.allocated_qty > w.requested_qty or (not r.id and r.allocated_qty > w.policy_id.offer_quantity):
+            if r.allocated_qty <= 0 or r.allocated_qty > w.requested_qty:
                 raise ValidationError('Invalid allocation quantity.')
             if r.expires_at <= r.issued_at or not 0 < r.validity_hours_snapshot <= 720:
                 raise ValidationError('Invalid offer timestamps.')
@@ -120,13 +124,13 @@ class Offer(models.Model):
     def _transition(self, target):
         if not self.env.su: raise AccessError('Internal service required.')
         self.ensure_one()
+        self.bucket_id._lock()
         if target not in TRANSITIONS.get(self.state, set()):
             raise ValidationError('Invalid lifecycle transition.')
         if target == 'purchased':
             raise ValidationError('Purchase completion awaits protected checkout integration.')
         if target in ('expired', 'declined', 'cancelled'):
             return self.bucket_id._release_offer(self, target)
-        self.bucket_id._lock()
         vals = {'state':target, 'allocation_held':target not in TERMINAL}
         timestamp = target + '_at'
         if timestamp in self._fields: vals[timestamp] = fields.Datetime.now()
@@ -162,6 +166,7 @@ class Offer(models.Model):
         if not self.env.su: raise AccessError('Internal service required.')
         self.ensure_one()
         # Serialize repeated access; a future checkout service also locks bucket.
+        self.bucket_id._lock()
         self.env.cr.execute('SELECT id FROM gt_bis_offer WHERE id = %s FOR UPDATE', [self.id])
         self.invalidate_recordset()
         if not self._check_token(raw, verified_identity): raise ValidationError('Invalid or unavailable offer token.')

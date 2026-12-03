@@ -1,0 +1,21 @@
+<odoo>
+  <record id="allocation_offer_form" model="ir.ui.view"><field name="name">Offer allocation details</field><field name="model">gt.bis.offer</field><field name="inherit_id" ref="offer_form"/><field name="arch" type="xml">
+    <xpath expr="//sheet/group" position="inside"><field name="time_expired"/><field name="expiry_blocked"/><field name="payment_obligation"/><field name="order_status_uncertain"/><field name="failure_reason"/><field name="sale_order_line_id"/><field name="expired_at"/></xpath>
+  </field></record>
+  <record id="allocation_offer_search" model="ir.ui.view"><field name="name">Offer allocation filters</field><field name="model">gt.bis.offer</field><field name="inherit_id" ref="offer_search"/><field name="arch" type="xml">
+    <xpath expr="//search" position="inside">
+      <filter name="holds" string="Logical holds" domain="[('allocation_held','=',True)]"/>
+      <filter name="time_expired" string="Time expired" domain="[('time_expired','=',True)]"/>
+      <filter name="expiring" string="Expiring within 24 hours" domain="[('state','in',['active','claimed']),('expires_at','&gt;',datetime.datetime.now()),('expires_at','&lt;=',datetime.datetime.now()+datetime.timedelta(days=1))]"/>
+      <filter name="blocked_expiry" string="Unresolved expiry obligations" domain="[('expiry_blocked','=',True)]"/>
+    </xpath>
+  </field></record>
+  <record id="allocation_waitlist_search" model="ir.ui.view"><field name="name">Verified FIFO candidates</field><field name="model">gt.bis.waitlist</field><field name="inherit_id" ref="waitlist_search"/><field name="arch" type="xml">
+    <xpath expr="//search" position="inside"><filter name="eligible_candidates" string="Verified waiting candidates" domain="[('state','=','waiting'),('verified_at','!=',False),('policy_id.active','=',True),('policy_id.allow_waitlist','=',True)]"/></xpath>
+  </field></record>
+  <record id="bucket_list" model="ir.ui.view"><field name="name">Stock diagnostic snapshots</field><field name="model">gt.bis.stock.bucket</field><field name="arch" type="xml"><list create="false" edit="false" delete="false"><field name="company_id"/><field name="warehouse_id"/><field name="product_id"/><field name="last_checked_at"/><field name="last_available_qty" string="Free stock snapshot"/><field name="last_commitment_qty"/><field name="last_hold_qty"/><field name="last_allocatable_qty"/><field name="shortage_qty"/><field name="operational_status"/></list></field></record>
+  <record id="bucket_form" model="ir.ui.view"><field name="name">Stock snapshot details</field><field name="model">gt.bis.stock.bucket</field><field name="arch" type="xml"><form create="false" edit="false" delete="false"><sheet><div class="alert alert-info">Diagnostic snapshots from the last engine run. Use Allocation Preview for current stock. Logical offers do not physically reserve stock.</div><group><field name="company_id"/><field name="warehouse_id"/><field name="product_id"/><field name="last_checked_at"/><field name="last_available_qty"/><field name="last_commitment_qty"/><field name="last_hold_qty"/><field name="last_allocatable_qty"/><field name="shortage_qty"/><field name="shortage_open"/><field name="operational_status"/><field name="last_error"/><field name="shortage_offer_ids"/><field name="shortage_activity_id"/></group></sheet></form></field></record>
+  <record id="bucket_search" model="ir.ui.view"><field name="name">Stock snapshot filters</field><field name="model">gt.bis.stock.bucket</field><field name="arch" type="xml"><search><field name="product_id"/><filter name="shortage" string="Unresolved stock shortages" domain="[('shortage_open','=',True)]"/></search></field></record>
+  <record id="action_bucket" model="ir.actions.act_window"><field name="name">Stock Diagnostic Snapshots</field><field name="res_model">gt.bis.stock.bucket</field><field name="view_mode">list,form</field></record>
+  <menuitem id="menu_bucket" name="Stock Diagnostic Snapshots" parent="menu_root" action="action_bucket" sequence="35"/>
+</odoo>
