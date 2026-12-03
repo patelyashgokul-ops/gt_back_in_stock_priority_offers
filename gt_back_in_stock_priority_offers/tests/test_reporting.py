@@ -318,7 +318,7 @@ class ReportingCase(BisCase):
         offer = self.offer(self.customer(1))
         self.operator.group_ids = [(4, self.env.ref('base.group_allow_export').id)]
         exported = offer.with_user(self.operator).export_data(['name','product_id/name','state'])
-        self.assertEqual(exported['datas'][0][2], 'active')
+        self.assertEqual(exported['datas'][0][2], 'Active')
         fields_meta = offer.with_user(self.operator).fields_get()
         self.assertNotIn('token_digest', fields_meta)
         self.assertNotIn('token_consumed_at', fields_meta)
@@ -336,7 +336,7 @@ class ReportingCase(BisCase):
     def test_T336_T340_incident_deduplication(self):
         offer, order = self.accept(self.offer(self.customer(1)))
         self.process(self.payment(order), 'pending')
-        offer._payment_exception('Synthetic late payment incident', 'late_payment')
+        offer._payment_exception('Synthetic late payment incident with updated review facts', 'late_payment')
         activity = offer.payment_activity_id
         offer._payment_exception('Synthetic late payment incident', 'late_payment')
         self.assertTrue(activity)
@@ -345,6 +345,52 @@ class ReportingCase(BisCase):
         self.assertEqual(len(report), 1)
         self.assertEqual(report.severity, '1_critical')
         self.assertEqual(self.cards()['exceptions']['value'], 1)
+
+    def test_T338_notification_review_activities(self):
+        offer = self.offer(self.customer('mail'))
+        notification = self.env['gt.bis.notification'].create(dict(company_id=self.a.id,website_id=self.site.id,
+            waitlist_id=offer.waitlist_id.id,offer_id=offer.id,notification_type='offer_invitation',
+            notification_key='reporting-synthetic-failure',recipient=offer.email,state='failed',retry_count=2,
+            failed_at=fields.Datetime.now()))
+        notification._sync_review_activity()
+        activity = notification.review_activity_id
+        self.assertTrue(activity)
+        notification._sync_review_activity()
+        self.assertEqual(notification.review_activity_id,activity)
+        incident = self.env['gt.bis.exception.report'].search([('notification_id','=',notification.id)])
+        self.assertEqual(len(incident),1)
+        self.assertEqual(incident.severity,'3_normal')
+        activity.action_feedback(feedback='Review started; transmission remains unresolved.')
+        self.assertTrue(incident.exists())
+        notification._sync_review_activity()
+        self.assertTrue(notification.review_activity_id)
+        notification._service_write({'state':'queued'})
+        notification._record_result('sent')
+        self.assertFalse(notification.review_activity_id)
+        self.assertFalse(incident.exists())
+        self.assertTrue(offer.allocation_held)
+
+    def test_T327_shared_bucket_demand(self):
+        self.customer(1,requested_qty=2)
+        policy = self.make_policy(website_id=self.site2.id)
+        self.customer(2,website_id=self.site2.id,policy_id=policy.id,requested_qty=3)
+        row = self.bucket.with_user(self.operator).read(['waiting_registrations','unique_waiting_customers',
+            'requested_demand','oldest_waiting_at','live_allocatable_qty','live_shortage_qty'])[0]
+        self.assertEqual(row['waiting_registrations'],2)
+        self.assertEqual(row['unique_waiting_customers'],2)
+        self.assertEqual(row['requested_demand'],5)
+        self.assertEqual(row['live_allocatable_qty'],10)
+        self.assertEqual(row['live_shortage_qty'],0)
+
+    def test_T328_demand_sorting(self):
+        self.customer(1,requested_qty=4)
+        product = self.variant_template.product_variant_ids[0]
+        policy = self.make_policy(product_tmpl_id=product.product_tmpl_id.id)
+        bucket = self.env['gt.bis.stock.bucket'].create(dict(company_id=self.a.id,warehouse_id=self.wa.id,product_id=product.id))
+        self.customer(2,product_id=product.id,policy_id=policy.id,bucket_id=bucket.id,requested_qty=9)
+        demand = self.dashboard()['demand']
+        self.assertEqual([row['id'] for row in demand],[product.id,self.product.id])
+        self.assertEqual([row['quantity'] for row in demand],[9,4])
 
     def test_T341_T345_safe_review(self):
         offer, order = self.accept(self.offer(self.customer(1)))

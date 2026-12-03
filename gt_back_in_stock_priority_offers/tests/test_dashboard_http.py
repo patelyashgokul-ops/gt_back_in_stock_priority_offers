@@ -62,3 +62,19 @@ class DashboardHttp(BrowserCleanupMixin, BisCase, HttpCase):
             if (document.activeElement !== button) throw new Error('KPI not keyboard focusable');
             console.log('test successful');
         """)
+
+    def test_T332_native_pivot_and_graph(self):
+        self.offer()
+        action = self.env.ref('gt_back_in_stock_priority_offers.action_offer_report')
+        self.browser_js('/odoo/action-%s' % action.id, """
+            (async () => {
+                const pivot = document.querySelector('.o_pivot_view');
+                if (!pivot) throw new Error('Native pivot did not render');
+                const graph = document.querySelector('.o_switch_view.o_graph');
+                if (!graph) throw new Error('Native graph switch missing');
+                graph.click();
+                for (let i=0;i<150 && !document.querySelector('.o_graph_view');i++) await new Promise(resolve => setTimeout(resolve,100));
+                if (!document.querySelector('.o_graph_view')) throw new Error('Native graph did not render');
+                console.log('test successful');
+            })();
+        """,ready="Boolean(document.querySelector('.o_pivot_view'))",login=self.operator.login,timeout=90)

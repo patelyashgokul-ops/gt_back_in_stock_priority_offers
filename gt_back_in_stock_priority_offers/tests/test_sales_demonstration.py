@@ -21,8 +21,19 @@ class SalesDemonstration(BisCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.product.write({'name': 'Limited Edition Sneakers — Black / Size 9', 'list_price': 99,
-            'is_published': True, 'taxes_id': [(5, 0, 0)]})
+        color = cls.env['product.attribute'].create({'name':'Demo Color'})
+        size = cls.env['product.attribute'].create({'name':'Demo Size'})
+        black = cls.env['product.attribute.value'].create({'attribute_id':color.id,'name':'Black'})
+        size9 = cls.env['product.attribute.value'].create({'attribute_id':size.id,'name':'Size 9'})
+        template = cls.env['product.template'].create({'name':'Limited Edition Sneakers', 'list_price':99,
+            'type':'consu','is_storable':True,'allow_out_of_stock_order':False,'is_published':True,
+            'taxes_id':[(5,0,0)], 'attribute_line_ids':[
+                (0,0,dict(attribute_id=color.id,value_ids=[(6,0,black.ids)])),
+                (0,0,dict(attribute_id=size.id,value_ids=[(6,0,size9.ids)]))]})
+        cls.product = template.product_variant_id
+        cls.policy.product_tmpl_id = template
+        cls.bucket = cls.env['gt.bis.stock.bucket'].create(dict(company_id=cls.a.id,
+            warehouse_id=cls.wa.id,product_id=cls.product.id))
         cls.site.domain = 'https://limited-edition.example.test'
         cls.provider = cls.env.ref('payment.payment_provider_demo')
         cls.provider.write({'is_live': False, 'active': True, 'company_id': cls.a.id})
