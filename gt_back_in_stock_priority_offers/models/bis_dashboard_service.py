@@ -160,6 +160,12 @@ class Dashboard(models.AbstractModel):
             row['remaining_hours'] = round((row['expires_at'] - now).total_seconds() / 3600, 1)
         incidents = self.env['gt.bis.exception.report'].search_read(exceptions,
             ['name', 'category', 'severity', 'product_id', 'detected_at', 'next_action'], limit=10, order='severity, detected_at')
+        incident_fields = self.env['gt.bis.exception.report']._fields
+        category_labels = dict(incident_fields['category']._description_selection(self.env))
+        severity_labels = dict(incident_fields['severity']._description_selection(self.env))
+        for row in incidents:
+            row.update(category_label=category_labels.get(row['category'],row['category']),
+                severity_label=severity_labels.get(row['severity'],row['severity']))
         events = self.env['gt.bis.event'].search_read(domain, ['event_type', 'event_datetime', 'product_id', 'offer_id'], limit=15)
         event_labels = dict(self.env['gt.bis.event']._fields['event_type']._description_selection(self.env))
         for row in events:

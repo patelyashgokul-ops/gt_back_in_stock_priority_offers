@@ -82,6 +82,8 @@ class ReportingPerformance(BisCase):
         (Path(__file__).resolve().parents[1]/'.test/phase_05_dashboard_profile.txt').write_text(stream.getvalue(),encoding='utf-8')
         measure('dashboard_filter', lambda:dashboard.get_dashboard({'website_id':self.site.id}))
         measure('product_demand', lambda:env['gt.bis.waitlist']._read_group([('eligible_for_allocation','=',True)], ['product_id'], ['requested_qty:sum','__count'], order='requested_qty:sum desc',limit=100))
+        measure('live_stock_scope_demand', lambda:env['gt.bis.stock.bucket'].with_user(self.operator).search(
+            [('id','in',buckets.ids)],limit=20).read(['waiting_registrations','requested_demand','live_allocatable_qty','live_shortage_qty']))
         measure('fifo_selection', lambda:buckets[0]._eligible_waiters())
         measure('expiry_batch', lambda:buckets[0]._expire(limit=200))
         measure('exception_retrieval', lambda:env['gt.bis.exception.report'].search_read([], ['category','severity'],limit=80))

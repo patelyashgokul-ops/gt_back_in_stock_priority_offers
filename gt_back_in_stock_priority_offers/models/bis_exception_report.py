@@ -11,7 +11,15 @@ class ExceptionReport(models.Model):
     _order = 'severity, detected_at, id'
 
     name = fields.Char(readonly=True)
-    category = fields.Char(readonly=True)
+    category = fields.Selection([(key,label) for key,label in (
+        ('stock_shortage','Stock shortage'), ('payment_pending','Overdue unresolved payment'),
+        ('late_payment','Late successful payment'), ('conflicting_payment','Conflicting payment notifications'),
+        ('financial_mismatch','Financial data mismatch'), ('order_confirmation','Order confirmation failure'),
+        ('invalid_order','Invalid linked order'), ('hold_transfer','Logical hold transfer failure'),
+        ('unsupported_method','Unsupported payment configuration'), ('identity_conflict','Customer identity conflict'),
+        ('unresolved_inventory_commitment','Unresolved inventory commitment'),
+        ('scheduler_processing_failure','Scheduler processing failure'),
+        ('reminder_delivery_failure','Reminder delivery failure'), ('invitation_delivery_failure','Invitation delivery failure'))], readonly=True)
     severity = fields.Selection([('1_critical', 'Critical'), ('2_high', 'High'), ('3_normal', 'Normal')], readonly=True)
     company_id = fields.Many2one('res.company', readonly=True)
     website_id = fields.Many2one('website', readonly=True)
@@ -72,7 +80,7 @@ class ExceptionReport(models.Model):
     def action_review_source(self):
         self.check_access('read')
         self.ensure_one()
-        record = self.offer_id or self.notification_id or self.bucket_id
+        record = self.notification_id or self.offer_id or self.bucket_id
         record.check_access('read')
         return dict(type='ir.actions.act_window', res_model=record._name,
             res_id=record.id, views=[(False, 'form')], name=self.name)
@@ -82,10 +90,10 @@ class ExceptionReport(models.Model):
         if not self.env.user.has_group('gt_back_in_stock_priority_offers.group_manager'):
             raise AccessError(_('Priority manager required.'))
         for incident in self:
-            if incident.offer_id:
-                incident.offer_id.action_recheck_purchase()
-            elif incident.notification_id:
+            if incident.notification_id:
                 incident.notification_id.action_retry()
+            elif incident.offer_id:
+                incident.offer_id.action_recheck_purchase()
             else:
                 incident.bucket_id.action_recheck_availability()
         return True

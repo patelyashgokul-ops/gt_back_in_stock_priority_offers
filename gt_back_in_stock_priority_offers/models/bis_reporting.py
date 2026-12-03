@@ -6,6 +6,7 @@ from odoo.exceptions import AccessError
 class Waitlist(models.Model):
     _inherit = 'gt.bis.waitlist'
     _reporting_queue_index = models.Index('(company_id, bucket_id, state, registered_at)')
+    _fifo_candidate_index = models.Index("(bucket_id, registered_at, id) WHERE state = 'waiting' AND verified_at IS NOT NULL")
 
     @api.model
     def _search_eligibility(self, operator, value):
@@ -51,19 +52,19 @@ class Waitlist(models.Model):
 class Bucket(models.Model):
     _inherit = 'gt.bis.stock.bucket'
 
-    waiting_registrations = fields.Integer(compute='_compute_demand_reporting')
-    unique_waiting_customers = fields.Integer(compute='_compute_demand_reporting')
-    requested_demand = fields.Float(compute='_compute_demand_reporting')
+    waiting_registrations = fields.Integer(compute='_compute_demand_reporting', aggregator=False)
+    unique_waiting_customers = fields.Integer(compute='_compute_demand_reporting', aggregator=False)
+    requested_demand = fields.Float(compute='_compute_demand_reporting', aggregator=False, string='Eligible Requested Units')
     oldest_waiting_at = fields.Datetime(compute='_compute_demand_reporting')
-    active_offer_count = fields.Integer(compute='_compute_demand_reporting')
-    completed_purchase_count = fields.Integer(compute='_compute_demand_reporting')
-    expired_offer_count = fields.Integer(compute='_compute_demand_reporting')
-    resolved_offer_count = fields.Integer(compute='_compute_demand_reporting')
+    active_offer_count = fields.Integer(compute='_compute_demand_reporting', aggregator=False, string='Current Active Offers')
+    completed_purchase_count = fields.Integer(compute='_compute_demand_reporting', aggregator=False, string='All-time Completed Purchases')
+    expired_offer_count = fields.Integer(compute='_compute_demand_reporting', aggregator=False, string='All-time Expired Offers')
+    resolved_offer_count = fields.Integer(compute='_compute_demand_reporting', aggregator=False, string='All-time Resolved Offers')
     offer_conversion_rate = fields.Char(compute='_compute_demand_reporting', string='Offer Conversion Rate',
         help='All-time issuance cohort for this stock scope: purchased / resolved. N/A when no offers are resolved.')
-    logical_priority_qty = fields.Float(compute='_compute_demand_reporting')
-    live_allocatable_qty = fields.Float(compute='_compute_demand_reporting')
-    live_shortage_qty = fields.Float(compute='_compute_demand_reporting')
+    logical_priority_qty = fields.Float(compute='_compute_demand_reporting', aggregator=False, string='Outstanding Priority Units')
+    live_allocatable_qty = fields.Float(compute='_compute_demand_reporting', aggregator=False, string='Current Allocatable Quantity')
+    live_shortage_qty = fields.Float(compute='_compute_demand_reporting', aggregator=False, string='Current Stock Shortage')
     demand_reporting_warning = fields.Char(compute='_compute_demand_reporting')
     product_uom_id = fields.Many2one(related='product_id.uom_id')
 

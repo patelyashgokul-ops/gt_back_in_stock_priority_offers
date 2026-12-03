@@ -47,7 +47,7 @@
           </section>
           <section class="bis_panel bis_wide"><h2>Operational Exceptions</h2><p>Current unresolved incidents · independent of the reporting period</p>
             <div class="table-responsive"><table class="table"><thead><tr><th>Reference</th><th>Category</th><th>Severity</th><th>Product</th><th>Required next action</th></tr></thead><tbody>
-              <tr t-foreach="this.state.data.exceptions" t-as="incident" t-key="incident.id"><td><button class="btn btn-link p-0" t-on-click="() => this.record('gt.bis.exception.report', incident.id)" t-out="incident.name"/></td><td t-out="incident.category"/><td><span t-att-class="'badge ' + (incident.severity === '1_critical' ? 'text-bg-danger' : 'text-bg-warning')" t-out="incident.severity.slice(2)"/></td><td t-out="incident.product_id ? incident.product_id[1] : '—'"/><td t-out="incident.next_action"/></tr>
+              <tr t-foreach="this.state.data.exceptions" t-as="incident" t-key="incident.id"><td><button class="btn btn-link p-0" t-on-click="() => this.record('gt.bis.exception.report', incident.id)" t-out="incident.name"/></td><td t-out="incident.category_label"/><td><span t-att-class="'badge ' + (incident.severity === '1_critical' ? 'text-bg-danger' : 'text-bg-warning')" t-out="incident.severity_label"/></td><td t-out="incident.product_id ? incident.product_id[1] : '—'"/><td t-out="incident.next_action"/></tr>
               <tr t-if="!this.state.data.exceptions.length"><td colspan="5" class="bis_empty">No unresolved operational incidents in this scope.</td></tr>
             </tbody></table></div><button class="btn btn-link px-0" t-on-click="() => this.open(this.state.data.actions.exceptions)">View All Exceptions</button>
           </section>

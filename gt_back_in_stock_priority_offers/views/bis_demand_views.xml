@@ -1,4 +1,8 @@
 <odoo>
+  <record id="bucket_manager_review_form" model="ir.ui.view"><field name="name">Stock scope operational review</field><field name="model">gt.bis.stock.bucket</field><field name="inherit_id" ref="bucket_form"/><field name="arch" type="xml">
+    <xpath expr="//sheet" position="before"><header><button name="action_recheck_availability" type="object" string="Recheck Availability" groups="gt_back_in_stock_priority_offers.group_manager"/></header></xpath>
+    <xpath expr="//sheet" position="after"><chatter/></xpath>
+  </field></record>
   <record id="demand_scope_list" model="ir.ui.view"><field name="name">Live demand by stock scope</field><field name="model">gt.bis.stock.bucket</field><field name="arch" type="xml">
     <list create="false" edit="false" delete="false" limit="20" decoration-warning="demand_reporting_warning">
       <field name="product_id"/><field name="company_id"/><field name="warehouse_id"/><field name="product_uom_id"/>
