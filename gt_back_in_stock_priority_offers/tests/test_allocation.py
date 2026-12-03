@@ -200,14 +200,16 @@ class TestAllocation(BisCase):
         self.assertFalse(offer._check_token(raw, offer.customer_identity_snapshot))
 
     def test_T82_scenario_B(self):
-        queue = self.queue(5); self.stock(3); offers = self.bucket._allocate()
-        # Issue other offers later so exactly the second reaches expiry.
-        now = offers[1].expires_at
-        for offer in offers - offers[1]:
-            offer._engine_write({'issued_at':offer.issued_at+timedelta(hours=1), 'expires_at':offer.expires_at+timedelta(hours=1)})
+        queue = self.queue(5); self.stock(3)
+        base = fields.Datetime.now()
+        first = self.bucket._allocate(now=base, limit=1)
+        second = self.bucket._allocate(now=base-timedelta(hours=1), limit=1)
+        third = self.bucket._allocate(now=base, limit=1)
+        now = second.expires_at
         rotated = self.bucket._allocate(now=now)
         self.assertEqual(rotated.waitlist_id, queue[3])
-        self.assertEqual(offers[1].state, 'expired')
+        self.assertEqual(second.state, 'expired')
+        self.assertEqual((first|third).mapped('state'), ['active', 'active'])
         self.assertEqual(queue[4].state, 'waiting')
         self.assertEqual(len(self.events('allocation_released')), 1)
 
@@ -354,3 +356,82 @@ class TestAllocation(BisCase):
         self.stock(10, owner=self.partner)
         self.stock(10, location=self.env.ref('stock.stock_location_customers'))
         self.assertEqual(self.bucket._availability()['free'], 0)
+
+    def test_snapshot_protection(self):
+        offer = self.issued()
+        self.invalid(lambda:offer._engine_write({'allocated_qty':2}))
+        self.invalid(lambda:offer._engine_write({'issued_at':fields.Datetime.now()}))
+
+    def test_decline_rotation(self):
+        offer = self.issued(); waiter = self.queue()
+        self.assertTrue(self.bucket._release_offer(offer, 'declined'))
+        self.assertFalse(self.bucket._release_offer(offer, 'declined'))
+        self.assertEqual(self.bucket._allocate().waitlist_id, waiter)
+
+    def test_safe_cancel(self):
+        offer = self.issued(); waiter = self.queue()
+        self.assertTrue(self.bucket._release_offer(offer, 'cancelled'))
+        self.assertFalse(offer.allocation_held)
+        self.assertEqual(self.bucket._allocate().waitlist_id, waiter)
+
+    def test_blocked_expiry_does_not_starve(self):
+        self.stock(2); queue = self.queue(2); offers = self.bucket._allocate()
+        offers[0]._engine_write({'order_status_uncertain':True})
+        self.assertEqual(self.bucket._expire(now=offers[0].expires_at, limit=1), 0)
+        self.assertEqual(self.bucket._expire(now=offers[0].expires_at, limit=1), 1)
+        self.assertTrue(offers[0].allocation_held)
+        self.assertEqual(queue[1].state, 'expired')
+
+    def test_preview_cross_company(self):
+        self.invalid(lambda:self.preview().write({'company_id':self.b.id, 'warehouse_id':self.wb.id}), AccessError)
+
+    def test_expiry_order_protection(self):
+        offer = self.issued()
+        order = self.env['sale.order'].create(dict(partner_id=self.partner.id, company_id=self.a.id, warehouse_id=self.wa.id, website_id=self.site.id))
+        offer._engine_write({'sale_order_id':order.id})
+        self.assertEqual(self.bucket._expire(now=offer.expires_at), 0)
+        self.assertTrue(offer.expiry_blocked)
+
+    def test_scheduler_fairness(self):
+        self.queue()
+        other = self.env['gt.bis.stock.bucket'].create(dict(company_id=self.a.id, warehouse_id=self.wa2.id, product_id=self.product.id))
+        policy = self.make_policy(website_id=self.site3.id)
+        self.queue(bucket_id=other.id, website_id=self.site3.id, warehouse_id=self.wa2.id, policy_id=policy.id)
+        (self.bucket|other)._process_batch('allocation', limit=1)
+        self.assertTrue(self.bucket.last_allocation_run)
+        self.assertFalse(other.last_allocation_run)
+        (self.bucket|other)._process_batch('allocation', limit=1)
+        self.assertTrue(other.last_allocation_run)
+
+    def test_scheduler_serialization_propagates(self):
+        from psycopg2.errors import SerializationFailure
+        self.queue()
+        with patch.object(type(self.bucket), '_allocate', side_effect=SerializationFailure('Injected worker conflict')):
+            with self.assertRaises(SerializationFailure), self.cr.savepoint():
+                self.bucket._process_batch('allocation')
+
+    def test_offer_time_search(self):
+        offer = self.offer(issued_at=fields.Datetime.now()-timedelta(days=2), expires_at=fields.Datetime.now()-timedelta(days=1))
+        found = self.env['gt.bis.offer'].with_user(self.manager).search([('id', '=', offer.id), ('time_expired', '=', True)])
+        self.assertEqual(found.ids, offer.ids)
+        self.assertTrue(found.time_expired)
+        self.assertFalse(self.env['gt.bis.offer'].search([('id', '=', offer.id), ('time_expired', '=', False)]))
+
+    def test_waitlist_eligibility_search(self):
+        waiter = self.queue()
+        self.assertTrue(waiter.eligible_for_allocation)
+        found = self.env['gt.bis.waitlist'].with_user(self.manager).search([('id', '=', waiter.id), ('eligible_for_allocation', '=', True)])
+        self.assertEqual(found.ids, waiter.ids)
+        self.stock(1); self.bucket._allocate()
+        self.assertFalse(self.env['gt.bis.waitlist'].search([('id', '=', waiter.id), ('eligible_for_allocation', '=', True)]))
+
+    def test_purchased_native_contract(self):
+        self.stock(1); order = self.sale(1)
+        offer = self.offer(state='purchased', allocation_held=False,
+                           sale_order_id=order.id, sale_order_line_id=order.order_line.id)
+        self.assertFalse(offer.allocation_held)
+        result = self.bucket._availability()
+        self.assertEqual((result['commitments'], result['holds'], result['allocatable']), (1, 0, 0))
+        order.order_line.move_ids._action_assign()
+        result = self.bucket._availability()
+        self.assertEqual((result['free'], result['commitments'], result['holds'], result['allocatable']), (0, 0, 0, 0))

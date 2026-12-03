@@ -223,6 +223,7 @@ class AllocationBucket(models.Model):
         elif not short and self.shortage_open:
             vals.update(shortage_open=False, shortage_offer_ids=[(5, 0, 0)])
             self._event('stock_availability_recovered', 'Stock covers current obligations; financial exceptions remain unchanged.')
+            self._event('exception_resolved', 'Stock shortage incident resolved after native stock revalidation; financial exceptions remain unchanged.')
             if self.shortage_activity_id:
                 self.shortage_activity_id.action_feedback(feedback='Stock coverage recovered; revalidate financial exceptions separately.')
             vals['shortage_activity_id'] = False
@@ -330,11 +331,14 @@ class AllocationBucket(models.Model):
         if operation not in ('allocation', 'expiry', 'reconcile'):
             raise ValidationError('Unsupported scheduler operation.')
         field = {'allocation':'last_allocation_run', 'expiry':'last_expiry_run', 'reconcile':'last_reconcile_run'}[operation]
-        buckets = self.search([
+        domain = [
             ('company_id', 'in', self.env.companies.ids),
-            '|', ('offer_ids.allocation_held', '=', True),
+            '|', ('shortage_open', '=', True), '|', ('offer_ids.allocation_held', '=', True),
             '&', ('waitlist_ids.state', '=', 'waiting'), ('waitlist_ids.policy_id.active', '=', True),
-        ], order=field + ' asc nulls first, id', limit=min(max(limit, 1), 50))
+        ]
+        if self.ids:
+            domain.append(('id', 'in', self.ids))
+        buckets = self.search(domain, order=field + ' asc nulls first, id', limit=min(max(limit, 1), 50))
         processed = failed = 0
         for bucket in buckets:
             scoped = bucket.with_company(bucket.company_id)

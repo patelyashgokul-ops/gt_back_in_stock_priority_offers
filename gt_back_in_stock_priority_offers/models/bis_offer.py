@@ -30,6 +30,7 @@ class Offer(models.Model):
     payment_obligation = fields.Boolean(help='Unresolved financial commitment; fail closed until verified reconciliation.')
     order_status_uncertain = fields.Boolean()
     expiry_blocked = fields.Boolean()
+    stock_shortage = fields.Boolean(related='bucket_id.shortage_open')
     time_expired = fields.Boolean(compute='_compute_time_expired', search='_search_time_expired')
     validity_hours_snapshot = fields.Float(required=True)
     issued_at = fields.Datetime(required=True)
@@ -54,6 +55,17 @@ class Offer(models.Model):
     notes = fields.Text()
     _unresolved_unique = models.UniqueIndex('(waitlist_id) WHERE allocation_held', 'Registration already has an unresolved allocation.')
     _identity_hold_unique = models.UniqueIndex('(bucket_id, customer_identity_snapshot) WHERE allocation_held AND customer_identity_snapshot IS NOT NULL', 'Customer already holds an offer in this stock scope.')
+    _demand_link_unique = models.UniqueIndex('(sale_order_line_id) WHERE sale_order_line_id IS NOT NULL', 'A native demand line may cover only one priority offer.')
+
+    def init(self):
+        super().init()
+        # Upgrade existing foundation history without changing its FIFO or
+        # allocation snapshots. Unique indexes reject inconsistent legacy holds.
+        self.env.cr.execute('''
+            UPDATE gt_bis_offer o SET customer_identity_snapshot = w.customer_identity_key
+              FROM gt_bis_waitlist w
+             WHERE o.waitlist_id = w.id AND o.customer_identity_snapshot IS NULL
+        ''')
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -75,6 +87,16 @@ class Offer(models.Model):
 
     @api.model
     def _search_time_expired(self, operator, value):
+        if operator in ('in', 'not in'):
+            values = set(value)
+            if values == {True, False}:
+                return [] if operator == 'in' else [('id', '=', 0)]
+            if not values:
+                return [('id', '=', 0)] if operator == 'in' else []
+            if values not in ({True}, {False}):
+                raise ValidationError('Unsupported time expiry search.')
+            value = True in values
+            operator = '=' if operator == 'in' else '!='
         if operator not in ('=', '!=') or not isinstance(value, bool):
             raise ValidationError('Unsupported time expiry search.')
         expired = value if operator == '=' else not value
@@ -83,6 +105,12 @@ class Offer(models.Model):
     def _engine_write(self, vals):
         if not self.env.su:
             raise AccessError('Internal lifecycle service required.')
+        allowed = {'state', 'allocation_held', 'claimed_at', 'purchased_at', 'expired_at',
+                   'declined_at', 'cancelled_at', 'sale_order_id', 'sale_order_line_id',
+                   'payment_obligation', 'order_status_uncertain', 'expiry_blocked',
+                   'failure_reason', 'token_digest', 'token_revoked_at'}
+        if set(vals) - allowed:
+            raise ValidationError('Offer allocation and identity snapshots are immutable.')
         return super()._service_write(vals)
 
     @api.constrains('company_id','website_id','warehouse_id','product_id','policy_id','bucket_id','waitlist_id','partner_id','email','allocated_qty','issued_at','expires_at','validity_hours_snapshot','state','sale_order_id','sale_order_line_id','customer_identity_snapshot','allocation_held','claimed_at','purchased_at','expired_at','declined_at','cancelled_at')

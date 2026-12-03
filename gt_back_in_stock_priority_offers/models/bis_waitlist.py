@@ -28,7 +28,7 @@ class Waitlist(models.Model):
     state = fields.Selection(STATES, default='unverified', required=True)
     offer_ids = fields.One2many('gt.bis.offer','waitlist_id')
     offer_count = fields.Integer(compute='_count_offers')
-    eligible_for_allocation = fields.Boolean(compute='_compute_eligibility', help='Current eligibility snapshot; does not guarantee stock or a queue position.')
+    eligible_for_allocation = fields.Boolean(compute='_compute_eligibility', search='_search_eligibility', help='Current eligibility snapshot; does not guarantee stock or a queue position.')
     cancellation_reason = fields.Text()
     notes = fields.Text()
     _identity_unique = models.UniqueIndex("(bucket_id, customer_identity_key) WHERE customer_identity_key IS NOT NULL AND state IN ('waiting','offered')", 'Identity already registered in this stock scope.')
@@ -39,6 +39,24 @@ class Waitlist(models.Model):
     def _compute_eligibility(self):
         for record in self:
             record.eligible_for_allocation = record._eligible_for_offer()
+
+    @api.model
+    def _search_eligibility(self, operator, value):
+        # This administrative filter applies the same current business predicate.
+        # Scheduler selection is separately bounded on the canonical bucket.
+        if operator in ('in', 'not in'):
+            if set(value) == {True, False}:
+                return [] if operator == 'in' else [('id', '=', 0)]
+            if not value:
+                return [('id', '=', 0)] if operator == 'in' else []
+            value = bool(value[0])
+            operator = '=' if operator == 'in' else '!='
+        if operator not in ('=', '!=') or not isinstance(value, bool):
+            raise ValidationError('Unsupported eligibility search.')
+        candidates = self.search([('state', '=', 'waiting'), ('verified_at', '!=', False),
+                                  ('policy_id.active', '=', True), ('offer_ids', '=', False)])
+        ids = candidates.filtered(lambda r:r._eligible_for_offer()).ids
+        return [('id', 'in' if (value == (operator == '=')) else 'not in', ids)]
 
     @api.model_create_multi
     def create(self, vals_list):

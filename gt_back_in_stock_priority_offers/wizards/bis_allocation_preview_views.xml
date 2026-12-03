@@ -1,4 +1,4 @@
-<odoo>
+﻿<odoo>
   <record id="preview_company" model="ir.access">
     <field name="name">Preview company isolation</field><field name="model_id" ref="model_gt_bis_allocation_preview"/>
     <field name="operation">crud</field><field name="domain">[('company_id', 'in', company_ids)]</field>
@@ -9,9 +9,9 @@
   </record>
   <record id="preview_form" model="ir.ui.view">
     <field name="name">Priority allocation stock snapshot</field><field name="model">gt.bis.allocation.preview</field>
-    <field name="arch" type="xml"><form string="Stock snapshot — not a guaranteed allocation">
+    <field name="arch" type="xml"><form string="Stock snapshot â€” not a guaranteed allocation">
       <group><field name="company_id"/><field name="warehouse_id" domain="[('company_id', '=', company_id)]"/><field name="product_id"/></group>
-      <div class="alert alert-info">Current stock snapshot only. Preview does not issue offers or reserve inventory. FIFO sequence is a snapshot.</div>
+      <div class="alert alert-info" role="status">Current stock snapshot only. Preview does not issue offers or reserve inventory. FIFO sequence is a snapshot.</div>
       <field name="snapshot" nolabel="1"/>
       <footer><button name="action_preview" type="object" string="Refresh snapshot" class="btn-primary"/><button special="cancel" string="Close"/></footer>
     </form></field>
@@ -19,3 +19,4 @@
   <record id="action_preview" model="ir.actions.act_window"><field name="name">Allocation Preview</field><field name="res_model">gt.bis.allocation.preview</field><field name="view_mode">form</field><field name="target">new</field></record>
   <menuitem id="menu_preview" name="Allocation Preview" parent="menu_root" action="action_preview" groups="group_manager" sequence="40"/>
 </odoo>
+
