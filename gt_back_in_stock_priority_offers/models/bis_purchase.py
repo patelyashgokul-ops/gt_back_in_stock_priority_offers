@@ -92,6 +92,12 @@ class Offer(models.Model):
             internal(self)._checkout_write({'payment_obligation': False, 'expiry_blocked': False})
             if self.state == 'payment_pending' and not self.payment_exception:
                 internal(self)._checkout_write({'state': 'claimed'})
+                if order.state == 'sent' and fields.Datetime.now() < self.expires_at:
+                    # Pending native payments mark quotations sent. Native cart
+                    # retrieval only resumes drafts; reset the same unpaid order
+                    # after every financial attempt is definitively resolved.
+                    order.action_draft()
+                    order._recompute_prices()
         if fields.Datetime.now() >= self.expires_at:
             self.bucket_id._release_offer(self)
 

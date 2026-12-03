@@ -114,6 +114,47 @@ class PriorityCheckoutCase(BisCase):
         order._recompute_prices()
         self.assertEqual(order.amount_total, 30)
 
+    def test_native_tax_calculation(self):
+        tax = self.env['account.tax'].create(dict(name='Priority test 10 percent', amount=10,
+            amount_type='percent', type_tax_use='sale', company_id=self.a.id))
+        self.product.taxes_id = [(6, 0, tax.ids)]
+        offer, order = self.accept()
+        self.assertAlmostEqual(order.amount_untaxed, 25)
+        self.assertAlmostEqual(order.amount_tax, 2.5)
+        self.assertAlmostEqual(order.amount_total, 27.5)
+
+    def test_native_pricelist(self):
+        pricelist = self.env['product.pricelist'].create(dict(name='Priority native pricelist',
+            currency_id=self.a.currency_id.id, item_ids=[(0, 0, dict(applied_on='1_product',
+                product_tmpl_id=self.product.product_tmpl_id.id, compute_price='fixed', fixed_price=20))]))
+        offer = self.offer(); offer._rotate_token()
+        order = self.env['gt.bis.checkout.service']._accept(offer, self.site,
+            offer.customer_identity_snapshot, offer.token_digest, self.partner, {'pricelist_id': pricelist.id})
+        self.assertEqual(order.order_line.price_unit, 20)
+        self.assertEqual(order.amount_total, 20)
+
+    def test_complete_two_unit_allocation(self):
+        self.policy.offer_quantity = 2
+        offer = self.offer(self.registration(requested_qty=2), allocated_qty=2)
+        offer, order = self.accept(offer)
+        self.assertEqual(order.order_line.product_uom_qty, 2)
+        self.assertEqual(self.bucket._availability()['allocatable'], 8)
+        self.process(self.payment(order))
+        self.assertEqual(offer.state, 'purchased')
+        self.assertEqual(self.bucket._availability()['allocatable'], 8)
+
+    def test_ordinary_negative_demand_cannot_offset_stock(self):
+        order = self.ordinary_order(10)
+        self.invalid(lambda: self.env['sale.order.line'].create(dict(order_id=order.id,
+            product_id=self.product.id, product_uom_qty=-1)))
+
+    def test_amount_frozen_after_initiation(self):
+        offer, order = self.accept(); tx = self.payment(order)
+        self.product.list_price = 30
+        self.invalid(lambda: order._recompute_prices())
+        self.assertEqual(tx.amount, 25)
+        self.assertEqual(order.amount_total, 25)
+
     def test_T203_allocated_stock(self):
         self.offer(allocated_qty=1)
         self.invalid(lambda: self.ordinary_order(10))
@@ -199,6 +240,18 @@ class PriorityCheckoutCase(BisCase):
         retry = self.payment(order)
         self.assertNotEqual(retry, tx)
         self.assertEqual(retry.gt_bis_order_id, order)
+
+    def test_pending_failure_resumes_same_draft(self):
+        offer, order = self.accept(); tx = self.payment(order)
+        self.process(tx, 'pending')
+        self.assertEqual(order.state, 'sent')
+        self.process(tx, 'error')
+        self.assertEqual(order.state, 'draft')
+        self.assertEqual(offer.state, 'claimed')
+        resumed = self.env['gt.bis.checkout.service']._accept(offer, self.site,
+            offer.customer_identity_snapshot, offer.token_digest, self.partner, {})
+        self.assertEqual(resumed, order)
+        self.assertEqual(self.payment(order).gt_bis_order_id, order)
 
     def test_T219_failed_expired(self):
         offer, order = self.accept(); tx = self.payment(order)
