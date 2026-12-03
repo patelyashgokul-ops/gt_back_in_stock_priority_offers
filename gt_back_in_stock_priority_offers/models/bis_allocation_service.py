@@ -171,7 +171,7 @@ class AllocationBucket(models.Model):
                 overlap = min(offer.allocated_qty, coverage[line.id])
                 coverage[line.id] -= overlap
             result[offer.bucket_id.id] += offer.allocated_qty - overlap
-        return result
+        return {bucket.id: bucket.product_id.uom_id.round(result[bucket.id]) for bucket in self}
 
     def _eligible_waiters(self, limit=200):
         self._require_internal()
