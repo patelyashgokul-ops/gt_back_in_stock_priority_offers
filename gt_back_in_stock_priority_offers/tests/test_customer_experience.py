@@ -549,3 +549,20 @@ class CustomerExperience(BisCase, MockSmtplibCase):
         o, n = self.notification_offer()
         self.env['stock.quant']._update_available_quantity(self.product, self.wa.lot_stock_id, -1)
         self.assertFalse(n._eligible())
+
+    def test_failed_rotated_reminder_preserves_hold(self):
+        self.policy.write({'reminder_enabled': True})
+        o, invitation = self.notification_offer()
+        with self.mock_smtplib_connection(), patch.object(type(self.bucket), '_assert_production_ready', return_value=None):
+            invitation.mail_id.send()
+        self.assertTrue(invitation.sent_at)
+        deadline = o.expires_at
+        with patch.object(fields.Datetime, 'now', return_value=deadline - timedelta(hours=1)):
+            reminder = self.env['gt.bis.notification']._prepare('expiry_reminder', offer=o)
+            reminder._record_result('failed')
+        self.assertNotEqual(invitation.token_revision, o.token_digest)
+        with patch.object(fields.Datetime, 'now', return_value=deadline):
+            self.assertFalse(o.bucket_id._release_offer(o))
+        self.assertEqual(o.state, 'exception')
+        self.assertTrue(o.allocation_held)
+        self.assertEqual(o.expires_at, deadline)

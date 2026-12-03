@@ -108,7 +108,8 @@ class Notification(models.Model):
             self.id, force_send=False, email_values=dict(email_to=self.recipient,
                 recipient_ids=[(5, 0, 0)], auto_delete=False, model=False, res_id=False,
                 bis_notification_id=self.id))
-        self._service_write(dict(mail_id=mail_id, state='queued', queued_at=fields.Datetime.now(), failure_reason=False))
+        self._service_write(dict(mail_id=mail_id, state='queued', queued_at=fields.Datetime.now(),
+            sent_at=False, failed_at=False, next_retry_at=False, failure_reason=False))
         if self.offer_id and self.notification_type in ('offer_invitation', 'expiry_reminder'):
             models.Model.write(self.offer_id, {'notification_status': 'queued'})
             self.env['gt.bis.website.service']._audit(
@@ -246,10 +247,13 @@ class Allocation(models.Model):
         self._lock()
         offer.invalidate_recordset()
         invitation = offer.notification_ids.filtered(lambda n: n.notification_type == 'offer_invitation')[:1]
-        if (target == 'expired' and offer.state == 'active' and invitation and not invitation.sent_at
+        current_transmission = offer.notification_ids.filtered(lambda n:
+            n.notification_type in ('offer_invitation', 'expiry_reminder')
+            and n.token_revision == offer.token_digest and n.sent_at)
+        if (target == 'expired' and offer.state == 'active' and invitation and not current_transmission
                 and (now or fields.Datetime.now()) >= offer.expires_at):
             offer._engine_write({'state': 'exception', 'failure_reason':
-                'Invitation transmission not confirmed before deadline; authorized operational review required.'})
+                'Current purchase-link transmission not confirmed before deadline; authorized operational review required.'})
             self._event('allocation_exception_detected',
                 'Invitation window exhausted without confirmed Odoo transmission. Hold retained; deadline unchanged.', offer)
             return False
