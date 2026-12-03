@@ -1,0 +1,52 @@
+"""Actual Odoo 20 Chromium rendering; browser console errors fail natively."""
+from odoo.tests import HttpCase, tagged
+from .common import BisCase, BrowserCleanupMixin
+
+
+@tagged('post_install', '-at_install', 'bis_reporting_ui')
+class DashboardHttp(BrowserCleanupMixin, BisCase, HttpCase):
+    def run_dashboard(self, code):
+        action = self.env.ref('gt_back_in_stock_priority_offers.action_dashboard')
+        self.browser_js('/odoo/action-%s' % action.id, code,
+            ready="document.querySelector('.gt_bis_dashboard [data-kpi=waiting]')",
+            login=self.operator.login, timeout=90)
+
+    def test_T355_T358_empty_dashboard(self):
+        self.run_dashboard("""
+            const root = document.querySelector('.gt_bis_dashboard');
+            if (!root.textContent.includes('No eligible customers are waiting')) throw new Error('Missing empty state');
+            if (root.querySelectorAll('[data-kpi]').length !== 9) throw new Error('Incorrect restricted KPI count');
+            if (root.querySelector('[data-kpi=sales]')) throw new Error('Restricted financial data visible');
+            if (!root.querySelector('[data-kpi=conversion]').textContent.includes('N/A')) throw new Error('Incorrect empty conversion');
+            console.log('test successful');
+        """)
+
+    def test_T356_T359_filter_and_drilldown(self):
+        self.registration()
+        self.run_dashboard("""
+            (async () => {
+                const root = document.querySelector('.gt_bis_dashboard');
+                if (!root.querySelector('[data-kpi=waiting] strong').textContent.includes('1')) throw new Error('Missing registration');
+                const period = root.querySelector('select[name=period]');
+                period.value = 'all'; period.dispatchEvent(new Event('change', {bubbles:true}));
+                root.querySelector('form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true}));
+                await new Promise(resolve => setTimeout(resolve, 1200));
+                if (root.getAttribute('aria-busy') !== 'false') throw new Error('Filter did not settle');
+                root.querySelector('[data-kpi=waiting]').click();
+                for (let i=0; i<100 && !document.querySelector('.o_list_view'); i++) await new Promise(resolve => setTimeout(resolve, 100));
+                if (!document.querySelector('.o_list_view')) throw new Error('Drilldown failed');
+                console.log('test successful');
+            })();
+        """)
+
+    def test_T357_responsive(self):
+        self.run_dashboard("""
+            const root = document.querySelector('.gt_bis_dashboard');
+            root.style.width = '390px';
+            if (root.querySelectorAll('form label').length < 7) throw new Error('Missing scope controls');
+            if (getComputedStyle(root.querySelector('.bis_kpis')).display !== 'grid') throw new Error('KPI grid missing');
+            const button = root.querySelector('[data-kpi=waiting]');
+            button.focus();
+            if (document.activeElement !== button) throw new Error('KPI not keyboard focusable');
+            console.log('test successful');
+        """)
