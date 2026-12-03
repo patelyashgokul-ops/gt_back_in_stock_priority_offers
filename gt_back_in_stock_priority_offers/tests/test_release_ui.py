@@ -50,8 +50,11 @@ class ReleaseUi(BrowserCleanupMixin, BisCase, HttpCase):
         action = self.env['ir.actions.act_window'].create(dict(name='Allocation Preview',
             res_model=preview._name,res_id=preview.id,view_mode='form'))
         self.browser_js('/odoo/action-%s' % action.id, """
-            if (!document.querySelector('.o_form_view').textContent.includes('Snapshot'))
-                throw new Error('Allocation snapshot missing');
+            const snapshot=document.querySelector('.o_field_widget[name=snapshot]');
+            if (!snapshot) throw new Error('Allocation snapshot missing');
+            const data=JSON.parse(snapshot.querySelector('textarea')?.value || snapshot.textContent);
+            if (data.allocatable!==0 || data.holds!==1 || !Array.isArray(data.queue))
+                throw new Error('Incorrect rendered allocation snapshot');
             console.log('test successful');
         """, ready="Boolean(document.querySelector('.o_form_view'))",login=self.manager.login,timeout=90)
 
