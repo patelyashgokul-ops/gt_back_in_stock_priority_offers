@@ -35,6 +35,7 @@ class SalesDemonstration(BisCase):
         cls.bucket = cls.env['gt.bis.stock.bucket'].create(dict(company_id=cls.a.id,
             warehouse_id=cls.wa.id,product_id=cls.product.id))
         cls.site.domain = 'https://limited-edition.example.test'
+        cls.site.name = 'Limited Edition Retail [DEMO]'
         cls.provider = cls.env.ref('payment.payment_provider_demo')
         cls.provider.write({'is_live': False, 'active': True, 'company_id': cls.a.id})
         cls.method = cls.env.ref('payment_demo.payment_method_demo')
