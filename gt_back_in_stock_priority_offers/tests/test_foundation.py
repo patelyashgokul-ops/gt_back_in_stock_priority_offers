@@ -127,3 +127,7 @@ class TestFoundation(BisCase):
 
     def test_manager_company_create_denied(self):
         self.invalid(lambda:self.env['gt.bis.policy'].with_user(self.manager).with_context(allowed_company_ids=[self.a.id]).create({'name':'Forbidden B','company_id':self.b.id,'website_id':self.siteb.id,'product_tmpl_id':self.product.product_tmpl_id.id}),AccessError)
+
+    def test_policy_historical_scope(self):
+        self.registration(state='cancelled')
+        self.invalid(lambda:self.policy.write({'website_id':self.site2.id}))
