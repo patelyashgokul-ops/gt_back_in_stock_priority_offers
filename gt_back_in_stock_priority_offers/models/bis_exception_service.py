@@ -50,11 +50,10 @@ class Offer(models.Model):
                     or self.env['payment.transaction'].search_count([('gt_bis_offer_id','=',self.id)])
                     or not self.notification_ids.filtered(lambda n:n.notification_type=='offer_invitation')):
                 raise ValidationError(_('Order/payment history or unresolved obligations prevent non-financial resolution. Use standard reconciliation.'))
-            # Temporary private state is never committed or exposed outside the
-            # locked transaction. Delegate actual expiry, revocation and release
-            # to the existing layered lifecycle service; no new hold accounting.
-            reviewed = self.with_context(_bis_delivery_review=DELIVERY_REVIEW_AUTHORITY)
-            reviewed._engine_write({'state':'active'})
+            # Extend only the release state predicate for this exact reviewed
+            # record. All existing obligation/expiry/hold checks still run, and
+            # the audit retains the real exception -> expired transition.
+            reviewed = self.with_context(_bis_delivery_review=(DELIVERY_REVIEW_AUTHORITY,self.id))
             if not reviewed.bucket_id._release_offer(reviewed):
                 raise ValidationError(_('The existing lifecycle service could not safely release this invitation hold.'))
             for notification in self.notification_ids.filtered(lambda n:n.notification_type in ('offer_invitation','expiry_reminder')

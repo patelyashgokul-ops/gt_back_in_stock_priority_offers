@@ -266,7 +266,7 @@ class AllocationBucket(models.Model):
         offer.invalidate_recordset()
         if offer.bucket_id != self or target not in ('expired', 'declined', 'cancelled'):
             raise ValidationError('Invalid allocation release.')
-        if offer.state not in ('active', 'claimed') or not offer.allocation_held:
+        if not self._can_release_offer_state(offer) or not offer.allocation_held:
             return False
         now = now or fields.Datetime.now()
         if target == 'expired' and now < offer.expires_at:
@@ -286,6 +286,9 @@ class AllocationBucket(models.Model):
                     'Safe internal lifecycle release.', offer, offer.allocated_qty, previous, target)
         self._event('allocation_released', 'Logical hold released after obligation revalidation.', offer, offer.allocated_qty, previous, target)
         return True
+
+    def _can_release_offer_state(self, offer):
+        return offer.state in ('active','claimed')
 
     def _expire(self, now=None, limit=200):
         self._lock()

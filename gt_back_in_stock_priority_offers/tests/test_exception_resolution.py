@@ -62,6 +62,9 @@ class DeliveryExceptionReview(BisCase):
             self.assertTrue(events.filtered(lambda e:wizard.reason in (e.reason or '') and e.actor_id==self.manager))
             count=self.env['gt.bis.event'].search_count([('offer_id','=',offer.id),('event_type','=','allocation_released')])
             self.assertEqual(count,1)
+            expiry=self.env['gt.bis.event'].search([('offer_id','=',offer.id),('event_type','=','offer_expired')])
+            self.assertEqual(expiry.previous_state,'exception')
+            self.assertEqual(expiry.new_state,'expired')
             self.invalid(lambda:wizard.action_resolve())
             self.assertEqual(self.env['gt.bis.event'].search_count([('offer_id','=',offer.id),('event_type','=','allocation_released')]),1)
 

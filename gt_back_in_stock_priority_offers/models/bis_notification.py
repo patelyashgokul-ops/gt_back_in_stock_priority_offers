@@ -262,6 +262,13 @@ class Mail(models.Model):
 class Allocation(models.Model):
     _inherit = 'gt.bis.stock.bucket'
 
+    def _can_release_offer_state(self, offer):
+        authority=self.env.context.get('_bis_delivery_review')
+        reviewed=(isinstance(authority,tuple) and len(authority)==2
+            and authority[0] is DELIVERY_REVIEW_AUTHORITY and authority[1]==offer.id
+            and offer.state=='exception' and offer.failure_reason==UNCONFIRMED_INVITATION_EXPIRY)
+        return super()._can_release_offer_state(offer) or reviewed
+
     def _release_offer(self, offer, target='expired', now=None):
         self._lock()
         offer.invalidate_recordset()
@@ -270,7 +277,6 @@ class Allocation(models.Model):
             n.notification_type in ('offer_invitation', 'expiry_reminder')
             and n.token_revision == offer.token_digest and n.sent_at)
         if (target == 'expired' and offer.state == 'active' and invitation and not current_transmission
-                and self.env.context.get('_bis_delivery_review') is not DELIVERY_REVIEW_AUTHORITY
                 and (now or fields.Datetime.now()) >= offer.expires_at):
             offer._engine_write({'state': 'exception', 'failure_reason': UNCONFIRMED_INVITATION_EXPIRY})
             self._event('allocation_exception_detected',
