@@ -53,6 +53,7 @@ class ReportingPerformance(BisCase):
             company_id=bucket.company_id.id, website_id=False, bucket_id=bucket.id,
             actor_id=env.uid, actor_type='system', event_datetime=old) for bucket in buckets for _ in range(200)])
         env.flush_all()
+        env.cr.execute('ANALYZE gt_bis_waitlist, gt_bis_offer, gt_bis_event, gt_bis_stock_bucket')
         self.assertEqual(len(all_waiters), 10000)
         self.assertEqual(len(all_offers), 5000)
         result = dict(hardware=dict(platform=platform.platform(), cpu=platform.processor(),

@@ -16,7 +16,7 @@ class DashboardHttp(BrowserCleanupMixin, BisCase, HttpCase):
             return result
         with patch.object(ChromeBrowser, '_wait_code_ok', capture):
             self.browser_js('/odoo/action-%s' % action.id, code,
-                ready="document.querySelector('.gt_bis_dashboard [data-kpi=waiting]')",
+                ready="Boolean(document.querySelector('.gt_bis_dashboard [data-kpi=waiting]'))",
                 login=self.operator.login, timeout=90)
 
     def test_T355_T358_empty_dashboard(self):

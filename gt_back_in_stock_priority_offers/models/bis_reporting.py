@@ -24,15 +24,12 @@ class Waitlist(models.Model):
         from odoo.fields import Domain
         from odoo.exceptions import ValidationError
         policies = self.env['gt.bis.policy'].search([('allow_waitlist', '=', True)])
-        valid = []
+        from collections import defaultdict
+        valid_by_warehouse = defaultdict(list)
         for policy in policies:
             try:
                 policy._validate()
-                valid.append(Domain([('policy_id', '=', policy.id),
-                    ('company_id', '=', policy.company_id.id),
-                    ('website_id', '=', policy.website_id.id),
-                    ('warehouse_id', '=', policy.website_id.warehouse_id.id),
-                    ('product_id.product_tmpl_id', '=', policy.product_tmpl_id.id)]))
+                valid_by_warehouse[policy.website_id.warehouse_id.id].append(policy.id)
             except ValidationError:
                 continue
         domain = Domain([
@@ -40,7 +37,8 @@ class Waitlist(models.Model):
             ('customer_identity_key', '!=', False), ('requested_qty', '>', 0),
             ('product_id.active', '=', True),
             ('offer_ids', '=', False),
-        ]) & Domain.OR(valid)
+        ]) & Domain.OR([Domain([('warehouse_id','=',warehouse),('policy_id','in',ids)])
+            for warehouse,ids in valid_by_warehouse.items()])
         # A historically consumed registration cannot regain FIFO. Holds in the
         # shared bucket also block another registration of the same identity.
         holds = self.env['gt.bis.offer']._read_group(

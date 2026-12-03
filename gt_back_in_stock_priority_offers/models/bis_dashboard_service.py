@@ -94,7 +94,11 @@ class Dashboard(models.AbstractModel):
     def get_dashboard(self, filters=None):
         domain, start, end, now = self._filters({} if filters is None else filters)
         Offer, Wait = self.env['gt.bis.offer'], self.env['gt.bis.waitlist']
-        waiting = domain + [('eligible_for_allocation', '=', True)]
+        waiting_action = domain + [('eligible_for_allocation', '=', True)]
+        from odoo.fields import Domain
+        # Validate shared policy/scope eligibility once for this request. Native
+        # drill-downs retain the named search field and re-evaluate on opening.
+        waiting = list(Domain(domain) & Wait._search_eligibility('=', True))
         eligible = domain + Offer._purchase_eligible_domain(now)
         pending = domain + ['|', ('payment_obligation', '=', True), ('payment_exception', '!=', False)]
         cohort = self._period(domain, 'issued_at', start, end)
@@ -106,7 +110,7 @@ class Dashboard(models.AbstractModel):
             model_obj = self.env[model]
             cards.append(dict(key=key, label=label, value=model_obj.search_count(dom) if value is None else value,
                 basis=basis, icon=icon, help=help or basis, action=self._action(model, dom, label)))
-        card('waiting', _('Waiting Customers'), Wait._name, waiting, _('Current registrations'), 'users')
+        card('waiting', _('Waiting Customers'), Wait._name, waiting_action, _('Current registrations'), 'users', Wait.search_count(waiting))
         identities = Wait._read_group(waiting, ['company_id'], ['customer_identity_key:count_distinct'])
         unique = sum(row[1] for row in identities)
         card('active', _('Active Purchase Offers'), Offer._name, eligible, _('Current eligible offers'), 'ticket')
@@ -169,10 +173,10 @@ class Dashboard(models.AbstractModel):
             cohort=dict(purchased=bought, resolved=resolved, unresolved=unresolved, conversion=conversion),
             outcomes=outcomes, demand=[dict(id=p.id, name=p.display_name, registrations=count, quantity=qty,
                 uom=p.uom_id.display_name, oldest=oldest,
-                action=self._action(Wait._name, waiting + [('product_id', '=', p.id)], p.display_name)) for p, count, qty, oldest in demand],
+                action=self._action(Wait._name, waiting_action + [('product_id', '=', p.id)], p.display_name)) for p, count, qty, oldest in demand],
             upcoming=upcoming, exceptions=incidents, events=events, trends=trends, sales=sales,
             actions=dict(offers=self._action(Offer._name, cohort, _('Offer Performance'), 'list,graph,pivot,form'),
-                demand=self._action(Wait._name, waiting, _('Waitlist Demand'), 'list,graph,pivot,form'),
+                demand=self._action(Wait._name, waiting_action, _('Waitlist Demand'), 'list,graph,pivot,form'),
                 exceptions=self._action('gt.bis.exception.report', exceptions, _('Operational Exceptions'), 'list,graph,pivot,form')))
 
     @api.model
