@@ -93,7 +93,11 @@ class Offer(models.Model):
         vals = {'state':target, 'allocation_held':target not in TERMINAL}
         timestamp = target + '_at'
         if timestamp in self._fields: vals[timestamp] = fields.Datetime.now()
-        return super()._service_write(vals)
+        previous = self.state
+        result = super()._service_write(vals)
+        event_type = {'claimed':'offer_claimed','expired':'offer_expired','declined':'offer_declined','cancelled':'manual_cancellation','payment_pending':'payment_pending','exception':'exception_detected'}[target]
+        self.env['gt.bis.event'].create({'name':event_type,'company_id':self.company_id.id,'website_id':self.website_id.id,'bucket_id':self.bucket_id.id,'waitlist_id':self.waitlist_id.id,'offer_id':self.id,'actor_id':self.env.uid,'actor_type':'user','event_type':event_type,'previous_state':previous,'new_state':target,'quantity':self.allocated_qty})
+        return result
 
     def _token_scope(self, raw):
         self.ensure_one()

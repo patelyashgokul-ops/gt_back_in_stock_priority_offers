@@ -10,6 +10,10 @@ class Protected(models.AbstractModel):
     def create(self, vals_list):
         if not self.env.su:
             raise AccessError('Creation requires an internal business service.')
+        for vals in vals_list:
+            for f in ('requested_qty','allocated_qty'):
+                if f in vals and vals[f] != int(vals[f]):
+                    raise ValidationError('Whole quantities required.')
         return super().create(vals_list)
 
     def write(self, vals):

@@ -1,3 +1,4 @@
+from datetime import timedelta
 from odoo import api, fields, models
 from odoo.exceptions import ValidationError
 from odoo.tools import email_normalize
@@ -21,6 +22,7 @@ class Waitlist(models.Model):
     customer_identity_key = fields.Char(readonly=True)
     requested_qty = fields.Integer(default=1, required=True)
     registered_at = fields.Datetime(default=fields.Datetime.now, required=True, readonly=True)
+    unverified_expires_at = fields.Datetime(default=lambda s:fields.Datetime.now()+timedelta(hours=24), required=True, readonly=True)
     verified_at = fields.Datetime(readonly=True)
     consent_at = fields.Datetime(readonly=True)
     state = fields.Selection(STATES, default='unverified', required=True)
@@ -56,3 +58,19 @@ class Waitlist(models.Model):
         if set(vals) - {'state','cancellation_reason','notes'}:
             raise ValidationError('Registration identity and FIFO are immutable.')
         return super()._service_write(vals)
+
+    def _eligible_for_offer(self):
+        self.ensure_one()
+        return bool(self.state == 'waiting' and self.verified_at and self.customer_identity_key and self.policy_id.active and self.policy_id.allow_waitlist)
+
+    @api.model
+    def _expire_unverified(self):
+        from odoo.exceptions import AccessError
+        if not self.env.su:
+            raise AccessError('Internal retention service required.')
+        stale = self.search([('state','=','unverified'),('unverified_expires_at','<=',fields.Datetime.now())])
+        # No partner is created. Remove unverified identity data and leave a
+        # non-personal tombstone; terminal records cannot gain queue eligibility.
+        for record in stale:
+            super(Waitlist, record)._service_write({'state':'cancelled','email':'erased@example.invalid','email_normalized':'erased@example.invalid','partner_id':False,'notes':False,'cancellation_reason':'Unverified retention elapsed'})
+        return len(stale)

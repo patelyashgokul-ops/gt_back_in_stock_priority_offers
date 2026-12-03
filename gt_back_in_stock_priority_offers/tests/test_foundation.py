@@ -34,7 +34,7 @@ class TestFoundation(BisCase):
     def test_T17_rejoin(self):
         old=self.registration(state='expired',registered_at=fields.Datetime.now()-timedelta(days=1)); new=self.registration(); self.assertGreater(new.registered_at,old.registered_at)
     def test_T18_scope(self): self.invalid(lambda:self.registration(warehouse_id=self.wb.id))
-    def test_T19_bucket_unique(self): self.invalid(lambda:self.bucket.copy(),AccessError)
+    def test_T19_bucket_unique(self): self.invalid(lambda:self.env['gt.bis.stock.bucket'].sudo().create({'company_id':self.a.id,'warehouse_id':self.wa.id,'product_id':self.product.id}))
     def test_T20_shared(self):
         p=self.make_policy(website_id=self.site2.id)
         r=self.registration(website_id=self.site2.id,policy_id=p.id)

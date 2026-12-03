@@ -12,7 +12,7 @@ class Event(models.Model):
     bucket_id = fields.Many2one('gt.bis.stock.bucket', check_company=True)
     waitlist_id = fields.Many2one('gt.bis.waitlist', check_company=True)
     offer_id = fields.Many2one('gt.bis.offer', check_company=True)
-    event_type = fields.Selection([('exception_detected','Exception detected')], required=True)
+    event_type = fields.Selection([(s,s.replace('_',' ').title()) for s in ('offer_claimed','offer_expired','offer_declined','manual_cancellation','payment_pending','exception_detected')], required=True)
     event_datetime = fields.Datetime(default=fields.Datetime.now, required=True)
     actor_id = fields.Many2one('res.users', required=True)
     actor_type = fields.Selection([('user','User'),('system','System')], required=True)

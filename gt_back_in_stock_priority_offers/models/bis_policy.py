@@ -26,10 +26,15 @@ class Policy(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         self._authorize()
+        for vals in vals_list:
+            if 'offer_quantity' in vals and vals['offer_quantity'] != int(vals['offer_quantity']):
+                raise ValidationError('Whole quantities required.')
         return super().create(vals_list)
 
     def write(self, vals):
         self._authorize()
+        if 'offer_quantity' in vals and vals['offer_quantity'] != int(vals['offer_quantity']):
+            raise ValidationError('Whole quantities required.')
         if self.env['gt.bis.offer'].sudo().search_count([('policy_id','in',self.ids),('allocation_held','=',True)]):
             raise ValidationError('Resolve outstanding allocations before changing policy.')
         return super().write(vals)
@@ -51,6 +56,8 @@ class Policy(models.Model):
             if r.website_id.company_id != r.company_id or not r.website_id.warehouse_id or r.website_id.warehouse_id.company_id != r.company_id:
                 raise ValidationError('Configure a warehouse and website in the policy company.')
             t = r.product_tmpl_id
+            if ('bom_ids' in t._fields and t.bom_ids.filtered(lambda b:b.type == 'phantom')):
+                raise ValidationError('Kits are unsupported.')
             if t.type != 'consu' or not t.is_storable or not t.sale_ok or t.uom_id.rounding != 1 or t.tracking:
                 raise ValidationError('Only untracked whole-unit inventory goods are supported.')
             if t.company_id and t.company_id != r.company_id or t.website_id and t.website_id != r.website_id:
