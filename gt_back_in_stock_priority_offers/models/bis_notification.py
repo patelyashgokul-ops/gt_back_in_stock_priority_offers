@@ -40,6 +40,9 @@ class Notification(models.Model):
             raise AccessError('Internal service required.')
         if kind not in TYPES:
             raise ValidationError('Unsupported notification.')
+        offer = offer.with_env(self.env) if offer else offer
+        waitlist = waitlist.with_env(self.env) if waitlist else waitlist
+        challenge = challenge.with_env(self.env) if challenge else challenge
         waitlist = waitlist or (offer.waitlist_id if offer else None)
         owner = offer or waitlist or challenge
         website = owner.website_id
@@ -144,7 +147,9 @@ class Notification(models.Model):
         if not self.env.su:
             raise AccessError('Internal service required.')
         now = fields.Datetime.now()
-        for n in self.search([('state', '=', 'queued')], order='queued_at, id', limit=min(limit, 200)):
+        for n in self.search([('state', '=', 'queued'), ('company_id', 'in', self.env.companies.ids)],
+                order='queued_at, id', limit=min(limit, 200)):
+            n = n.with_company(n.company_id)
             mail = n.mail_id
             if mail and mail.state == 'sent':
                 n._record_result('sent')
@@ -156,7 +161,8 @@ class Notification(models.Model):
                 mail.sudo().write({'state': 'cancel', 'body_html': ''})
                 n._service_write({'state': 'cancelled'})
         for o in self.env['gt.bis.offer'].search([('state', '=', 'active'), ('expires_at', '>', now),
-                ('policy_id.reminder_enabled', '=', True)], limit=min(limit, 200)):
+                ('policy_id.reminder_enabled', '=', True), ('company_id', 'in', self.env.companies.ids)],
+                order='expires_at, id', limit=min(limit, 200)):
             if o.expires_at - timedelta(hours=o.policy_id.reminder_before_expiry_hours) <= now:
                 # Eligibility checked before creating any reminder outbox row.
                 if not o.payment_obligation and not o.order_status_uncertain and not o.sale_order_id and not o.bucket_id.shortage_open:
@@ -205,6 +211,7 @@ class Mail(models.Model):
             if not n:
                 allowed |= mail
                 continue
+            n = n.with_company(n.company_id)
             # Standard queue processing cannot bypass the application code gate.
             try:
                 self.env['gt.bis.stock.bucket']._assert_production_ready()

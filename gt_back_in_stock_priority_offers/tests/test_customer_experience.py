@@ -493,3 +493,30 @@ class CustomerExperience(BisCase, MockSmtplibCase):
         with patch.object(fields.Datetime, 'now', return_value=c.expires_at + timedelta(days=2)):
             self.env['gt.bis.identity.challenge']._cleanup(limit=1)
         self.assertEqual(self.env['gt.bis.identity.challenge'].search_count([]), before - 1)
+
+    def test_offer_publication_revalidated(self):
+        o = self.offer()
+        o._rotate_token()
+        self.product.is_published = False
+        self.invalid(lambda: o._authorize_customer(self.site, o.customer_identity_snapshot, o.token_digest))
+        self.invalid(lambda: self.env['gt.bis.notification']._prepare('offer_invitation', offer=o))
+
+    def test_company_b_mail_context(self):
+        self.siteb.domain = 'https://company-b.example.test'
+        self.b.email = 'store-b@example.com'
+        policy = self.make_policy(company_id=self.b.id, website_id=self.siteb.id)
+        env = self.env['gt.bis.website.service'].with_company(self.b).env
+        bucket = env['gt.bis.stock.bucket']._get_or_create(self.b, self.wb, self.product)
+        waiter = env['gt.bis.waitlist'].create(dict(company_id=self.b.id, website_id=self.siteb.id,
+            warehouse_id=self.wb.id, policy_id=policy.id, bucket_id=bucket.id, product_id=self.product.id,
+            email='company-b-customer@example.com', customer_identity_key='company-b-customer@example.com',
+            verified_at=fields.Datetime.now(), consent_at=fields.Datetime.now(), state='waiting'))
+        o = self.offer(waitlist=waiter)
+        n = env['gt.bis.notification']._prepare('offer_invitation', offer=o)
+        self.assertEqual(n.company_id, self.b)
+        self.assertIn('store-b@example.com', n.mail_id.email_from)
+        self.assertIn(self.siteb.name, n.mail_id.body_html)
+        self.assertIn('https://company-b.example.test/', n.mail_id.body_html)
+        with self.mock_smtplib_connection(), patch.object(type(self.bucket), '_assert_production_ready', return_value=None):
+            n.mail_id.send()
+        self.assertEqual(n.state, 'sent')
