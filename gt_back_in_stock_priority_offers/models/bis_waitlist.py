@@ -36,6 +36,9 @@ class Waitlist(models.Model):
     def _count_offers(self):
         for r in self: r.offer_count = len(r.offer_ids)
 
+    @api.depends('state', 'verified_at', 'customer_identity_key', 'requested_qty',
+                 'policy_id.active', 'policy_id.allow_waitlist', 'product_id.active',
+                 'offer_ids', 'bucket_id.offer_ids.allocation_held')
     def _compute_eligibility(self):
         for record in self:
             record.eligible_for_allocation = record._eligible_for_offer()
@@ -49,7 +52,7 @@ class Waitlist(models.Model):
                 return [] if operator == 'in' else [('id', '=', 0)]
             if not value:
                 return [('id', '=', 0)] if operator == 'in' else []
-            value = bool(value[0])
+            value = bool(next(iter(value)))
             operator = '=' if operator == 'in' else '!='
         if operator not in ('=', '!=') or not isinstance(value, bool):
             raise ValidationError('Unsupported eligibility search.')

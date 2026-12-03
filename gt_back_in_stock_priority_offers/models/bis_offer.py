@@ -57,6 +57,7 @@ class Offer(models.Model):
     _identity_hold_unique = models.UniqueIndex('(bucket_id, customer_identity_snapshot) WHERE allocation_held AND customer_identity_snapshot IS NOT NULL', 'Customer already holds an offer in this stock scope.')
     _demand_link_unique = models.UniqueIndex('(sale_order_line_id) WHERE sale_order_line_id IS NOT NULL', 'A native demand line may cover only one priority offer.')
 
+    @api.private
     def init(self):
         super().init()
         # Upgrade existing foundation history without changing its FIFO or

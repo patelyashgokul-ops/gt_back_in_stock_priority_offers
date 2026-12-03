@@ -8,6 +8,7 @@ from datetime import timedelta
 from threading import Barrier
 import unittest
 import uuid
+from unittest.mock import patch
 
 from odoo import api, fields, SUPERUSER_ID
 from odoo.http.retrying import retrying
@@ -109,3 +110,23 @@ class AllocationConcurrency(unittest.TestCase):
             env = api.Environment(cr, SUPERUSER_ID, {})
             self.assertEqual(env['gt.bis.offer'].browse(self.original_id).state, 'expired')
             self.assertEqual(env['gt.bis.event'].search_count([('offer_id', '=', self.original_id), ('event_type', '=', 'allocation_released')]), 1)
+
+    def test_T77_atomic_rollback(self):
+        with self.registry.cursor() as cr:
+            env = api.Environment(cr, SUPERUSER_ID, {'allowed_company_ids':[self.company_id]})
+            bucket = env['gt.bis.stock.bucket'].browse(self.bucket_id)
+            original = type(bucket)._event
+            def fail(record, kind, *args, **kwargs):
+                if kind == 'allocation_created':
+                    raise RuntimeError('Injected independent-transaction allocation failure')
+                return original(record, kind, *args, **kwargs)
+            with patch.object(type(bucket), '_event', fail):
+                with self.assertRaises(RuntimeError):
+                    bucket._allocate()
+            cr.rollback()
+        with self.registry.cursor() as cr:
+            env = api.Environment(cr, SUPERUSER_ID, {'allowed_company_ids':[self.company_id]})
+            self.assertFalse(env['gt.bis.offer'].search_count([('bucket_id', '=', self.bucket_id)]))
+            self.assertFalse(env['gt.bis.event'].search_count([('bucket_id', '=', self.bucket_id)]))
+            self.assertEqual(env['gt.bis.waitlist'].search([('bucket_id', '=', self.bucket_id)]).mapped('state'), ['waiting', 'waiting'])
+        self.evidence.append(dict(test=self._testMethodName, rollback_verified_from_new_transaction=True))
