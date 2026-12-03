@@ -1,5 +1,6 @@
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
+from odoo.tools import config
 
 from .bis_checkout_service import authorized, internal
 
@@ -39,7 +40,7 @@ class PaymentTransaction(models.Model):
                 # browser contacts the provider after this request commits. Token,
                 # direct API and validation flows are deliberately unsupported.
                 production = order.website_id.sudo().bis_existing_enabled
-                demo = provider.code == 'demo' and not provider.is_live and not production
+                demo = provider.code == 'demo' and not provider.is_live and not production and config['test_enable']
                 hosted = (provider.code == 'buckaroo' and provider.is_live
                           and (not production or provider == order.website_id.sudo().bis_payment_provider_id)
                           and vals.get('operation') == 'online_redirect'

@@ -1,7 +1,7 @@
 from odoo import fields, http, models, _
 from odoo.exceptions import AccessError, ValidationError, UserError
 from odoo.http import request
-from odoo.tools import email_normalize
+from odoo.tools import config, email_normalize
 
 from .bis_website import PriorityStock
 from odoo.addons.website_sale.controllers.payment import PaymentPortal
@@ -149,7 +149,7 @@ class PriorityOrderConfirmation(WebsiteSale):
                 values['payment_methods_sudo'] = methods.filtered(lambda m:
                     (m.provider_id.code == 'buckaroo' and m.provider_id.is_live
                      and (not production or m.provider_id == site.bis_payment_provider_id)) or
-                    (m.provider_id.code == 'demo' and not m.provider_id.is_live and not production))
+                    (m.provider_id.code == 'demo' and not m.provider_id.is_live and not production and config['test_enable']))
             if 'tokens_sudo' in values:
                 values['tokens_sudo'] = values['tokens_sudo'].browse()
         return values
