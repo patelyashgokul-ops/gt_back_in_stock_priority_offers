@@ -1,6 +1,9 @@
 """Opt-in large isolated synthetic fixture; timings are evidence, not guarantees."""
 import json
+import cProfile
+import io
 import platform
+import pstats
 import time
 from datetime import timedelta
 from pathlib import Path
@@ -70,7 +73,13 @@ class ReportingPerformance(BisCase):
             return value
         dashboard = env['gt.bis.dashboard'].with_user(self.operator)
         env.invalidate_all()
+        profile = cProfile.Profile()
+        profile.enable()
         measure('dashboard_initial', lambda:dashboard.get_dashboard({}))
+        profile.disable()
+        stream = io.StringIO()
+        pstats.Stats(profile,stream=stream).sort_stats('cumulative').print_stats(60)
+        (Path(__file__).resolve().parents[1]/'.test/phase_05_dashboard_profile.txt').write_text(stream.getvalue(),encoding='utf-8')
         measure('dashboard_filter', lambda:dashboard.get_dashboard({'website_id':self.site.id}))
         measure('product_demand', lambda:env['gt.bis.waitlist']._read_group([('eligible_for_allocation','=',True)], ['product_id'], ['requested_qty:sum','__count'], order='requested_qty:sum desc',limit=100))
         measure('fifo_selection', lambda:buckets[0]._eligible_waiters())

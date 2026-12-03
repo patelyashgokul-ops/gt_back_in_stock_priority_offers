@@ -1,5 +1,6 @@
 """Phase 5 business assertions, with native isolated payment/stock fixtures."""
 from datetime import timedelta
+import json
 from unittest.mock import patch
 
 from odoo import fields, models
@@ -414,3 +415,24 @@ class ReportingCase(BisCase):
             event.write({'reason':'hidden'})
         with self.assertRaises(AccessError):
             event.unlink()
+
+    def test_T352_sensitive_dashboard_and_export(self):
+        offer = self.offer(self.customer('secrets'))
+        offer._rotate_token()
+        data = json.dumps(self.dashboard(),default=str)
+        self.assertNotIn(offer.email,data)
+        self.assertNotIn(offer.token_digest,data)
+        self.assertNotIn(offer.public_reference,data)
+        with self.assertRaises(AccessError):
+            offer.export_data(['token_digest'])
+        with self.assertRaises(AccessError):
+            offer.waitlist_id.export_data(['offer_ids/token_digest'])
+
+    def test_T286_completion_event_range(self):
+        old = fields.Datetime.now()-timedelta(days=12)
+        with patch.object(fields.Datetime,'now',return_value=old):
+            offer, order = self.complete('old-completion')
+        self.assertEqual(self.cards(period='last7')['purchased']['value'],0)
+        self.assertEqual(self.cards(period='last30')['purchased']['value'],1)
+        day = fields.Date.to_string(fields.Date.context_today(self,offer.purchased_at))
+        self.assertEqual(self.cards(period='custom',date_from=day,date_to=day)['purchased']['value'],1)

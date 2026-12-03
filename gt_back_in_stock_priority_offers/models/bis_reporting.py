@@ -59,6 +59,8 @@ class Bucket(models.Model):
     completed_purchase_count = fields.Integer(compute='_compute_demand_reporting')
     expired_offer_count = fields.Integer(compute='_compute_demand_reporting')
     resolved_offer_count = fields.Integer(compute='_compute_demand_reporting')
+    offer_conversion_rate = fields.Char(compute='_compute_demand_reporting', string='Offer Conversion Rate',
+        help='All-time issuance cohort for this stock scope: purchased / resolved. N/A when no offers are resolved.')
     logical_priority_qty = fields.Float(compute='_compute_demand_reporting')
     live_allocatable_qty = fields.Float(compute='_compute_demand_reporting')
     live_shortage_qty = fields.Float(compute='_compute_demand_reporting')
@@ -91,6 +93,8 @@ class Bucket(models.Model):
             bucket.waiting_registrations, bucket.unique_waiting_customers = count, identities
             bucket.requested_demand, bucket.oldest_waiting_at = qty, oldest
             bucket.completed_purchase_count, bucket.resolved_offer_count = outcomes.get(bucket.id,(0,0))
+            bucket.offer_conversion_rate = ('%g%%' % (bucket.completed_purchase_count/bucket.resolved_offer_count*100)
+                if bucket.resolved_offer_count else 'N/A')
             bucket.active_offer_count, bucket.expired_offer_count = active.get(bucket.id,0), expired.get(bucket.id,0)
             bucket.logical_priority_qty = quantities[bucket.id]
             stock = stocks[bucket.id]

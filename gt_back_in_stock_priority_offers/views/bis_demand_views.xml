@@ -4,7 +4,7 @@
       <field name="product_id"/><field name="company_id"/><field name="warehouse_id"/><field name="product_uom_id"/>
       <field name="waiting_registrations"/><field name="unique_waiting_customers"/><field name="requested_demand"/>
       <field name="oldest_waiting_at"/><field name="active_offer_count"/><field name="logical_priority_qty"/>
-      <field name="completed_purchase_count"/><field name="expired_offer_count"/><field name="resolved_offer_count" optional="hide"/>
+      <field name="completed_purchase_count"/><field name="expired_offer_count"/><field name="resolved_offer_count" optional="hide"/><field name="offer_conversion_rate"/>
       <field name="live_allocatable_qty"/><field name="live_shortage_qty"/><field name="demand_reporting_warning" optional="show"/>
     </list>
   </field></record>
