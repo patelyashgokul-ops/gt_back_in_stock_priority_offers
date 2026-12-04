@@ -16,6 +16,7 @@
  'uninstall_hook': 'uninstall_hook',
  'price': 99.0,
  'currency': 'USD',
+ 'live_test_url': 'https://mail.google.com/mail/?view=cm&fs=1&to=patelyash.gokul%40gmail.com&su=Schedule%20Demo%20-%20Back-in-Stock%20Priority%20Offers',
  'website': 'mailto:patelyash.gokul@gmail.com?subject=Schedule%20Demo%20-%20Back-in-Stock%20Priority%20Offers',
  'description': 'FIFO allocation, verified customer waitlists and transactional offers. '
                 'Protected native checkout with explicit operational activation; disabled by default. '
